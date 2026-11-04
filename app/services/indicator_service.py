@@ -108,9 +108,13 @@ class IndicatorService:
             cache_key = (kind, code, days)
 
         def _calc():
-            kline = (MarketService.get_stock_kline(code, days, start_date, end_date)
-                     if kind == "stock"
-                     else MarketService.get_index_kline(code, days))
+            if kind == "hk":
+                from app.services.hk_service import get_hk_kline
+                kline = get_hk_kline(code, days, start_date, end_date)
+            elif kind == "stock":
+                kline = MarketService.get_stock_kline(code, days, start_date, end_date)
+            else:
+                kline = MarketService.get_index_kline(code, days)
             if not kline:
                 return {}
             return {"kline": kline, "indicators": compute_indicators(kline)}

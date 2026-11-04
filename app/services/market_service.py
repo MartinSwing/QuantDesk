@@ -69,10 +69,11 @@ class MarketService:
         df = MarketService.get_stock_basic()
         if df is None or df.empty:
             return []
+        # regex=False：关键词按字面匹配，避免 "(" 等特殊字符触发正则异常
         mask = (
-            df["ts_code"].str.contains(keyword, na=False)
-            | df["symbol"].str.contains(keyword, na=False)
-            | df["name"].str.contains(keyword, na=False)
+            df["ts_code"].str.contains(keyword, na=False, regex=False)
+            | df["symbol"].str.contains(keyword, na=False, regex=False)
+            | df["name"].str.contains(keyword, na=False, regex=False)
         )
         picked = df[mask].head(limit)
         return picked.to_dict("records")

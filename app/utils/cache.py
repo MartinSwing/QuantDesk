@@ -9,7 +9,8 @@ import threading
 import time
 
 _store = {}
-_lock = threading.Lock()
+# RLock：允许缓存嵌套（如 IndicatorService 的缓存回调里再调 hk_service 的缓存查询）
+_lock = threading.RLock()
 
 
 def cached(key, ttl, fn, neg_ttl=0):
