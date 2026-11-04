@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
 """自选股接口"""
+import logging
+import threading
+
 from flask import Blueprint, jsonify, request
 from flask_login import current_user, login_required
 
@@ -7,7 +10,19 @@ from app.models.favorite_dao import WatchlistDAO
 from app.services.hk_service import get_hk_quote
 from app.services.market_service import MarketService
 
+logger = logging.getLogger(__name__)
+
 favorite_bp = Blueprint("favorite", __name__, url_prefix="/api/favorite")
+
+
+def _warm_hk_quote(code: str):
+    """后台线程预热港股报价缓存，避免阻塞 add 响应"""
+    def _run():
+        try:
+            get_hk_quote(code, blocking=True)
+        except Exception as e:
+            logger.warning("港股报价预热失败 %s: %s", code, e)
+    threading.Thread(target=_run, daemon=True).start()
 
 
 @favorite_bp.route("/list")
@@ -19,7 +34,11 @@ def list_favorites():
     a_codes = [c for c in codes if not c.upper().endswith(".HK")]
     quotes = {q["stock_code"]: q for q in MarketService.get_realtime_quotes(a_codes)} if a_codes else {}
     for c in hk_codes:          # 港股走单独行情源（东财单只接口）
-        q = get_hk_quote(c)
+        try:
+            q = get_hk_quote(c, blocking=False) or {}
+        except Exception as e:   # 单只失败不中断整个列表
+            logger.warning("港股自选报价失败 %s: %s", c, e)
+            q = {}
         quotes[c] = {
             "stock_code": c,
             "stock_name": q.get("name") or c,
@@ -57,6 +76,8 @@ def add():
         name = (get_hk_quote(code).get("name") if code.upper().endswith(".HK")
                 else MarketService.get_stock_name(code)) or code
     if WatchlistDAO.add(current_user.user_account, code, name):
+        if code.upper().endswith(".HK"):
+            _warm_hk_quote(code)   # 后台预热港股报价缓存，自选列表下次刷新即显示价格
         return jsonify({"code": 0, "msg": f"{name}({code}) 已加入自选", "data": {}})
     return jsonify({"code": -1, "msg": "该股票已在自选中", "data": {}})
 

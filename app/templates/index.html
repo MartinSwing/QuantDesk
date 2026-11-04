@@ -77,12 +77,12 @@ function loadFavorites() {
         res.data.forEach(s => {
             const cls = s.pct_change >= 0 ? 'rise' : 'fall';
             const sign = s.pct_change >= 0 ? '+' : '';
-            html += `<tr>
+            html += `<tr data-code="${s.stock_code}">
                 <td><a href="/stock_kline/${s.stock_code}" style="color:#1e88e5;text-decoration:none">${s.stock_code}<br><span style="color:#78909c">${s.stock_name}</span></a></td>
                 <td>${s.current_price ?? '--'}</td>
                 <td class="${cls}">${sign}${s.pct_change}%</td>
                 <td>${s.high ?? '--'}</td><td>${s.low ?? '--'}</td>
-                <td style="color:#b0bec5">${s.source === 'tushare' ? '实时' : '缓存'}</td>
+                <td style="color:#b0bec5">${s.source === 'tushare' ? '实时' : (s.source === 'akshare' ? '实时' : '缓存')}</td>
                 <td><button class="btn btn-gray btn-sm" onclick="removeFav('${s.stock_code}')">移除</button></td>
             </tr>`;
         });
@@ -150,8 +150,27 @@ function addFav(code, name) {
     $.ajax({url: '/api/favorite/add', type: 'POST', contentType: 'application/json',
         data: JSON.stringify({stock_code: code, stock_name: name})}).done(function(res) {
         $('#searchTip').text(res.msg).css('color', res.code === 0 ? '#2e7d32' : '#e53935');
-        loadFavorites();
+        if (res.code === 0) {
+            prependFavRow(code, name);   // 乐观更新：立即显示，不等慢报价
+            loadFavorites();             // 后台补齐真实价格/涨跌幅
+        }
     });
+}
+
+/* 立即在列表顶部插入一行占位（报价显示 --，待 loadFavorites 补齐） */
+function prependFavRow(code, name) {
+    const box = $('#favList');
+    // 去掉「暂无自选股」空态提示
+    if (box.find('.empty-tip').length) box.html('');
+    // 避免重复插入
+    if (box.find(`tr[data-code="${code}"]`).length) return;
+    const row = `<tr data-code="${code}">
+        <td><a href="/stock_kline/${code}" style="color:#1e88e5;text-decoration:none">${code}<br><span style="color:#78909c">${name || ''}</span></a></td>
+        <td>--</td><td>--</td><td>--</td><td>--</td>
+        <td style="color:#b0bec5">缓存</td>
+        <td><button class="btn btn-gray btn-sm" onclick="removeFav('${code}')">移除</button></td>
+    </tr>`;
+    box.prepend(row);
 }
 
 $(function() { loadAsset(); loadFavorites(); loadNorthFlow(); });

@@ -10,11 +10,12 @@
 """
 import logging
 import re
+import time
 
 import akshare as ak
 
 from app.datasources.web_client import ak_call, http_get
-from app.utils.cache import cached
+from app.utils.cache import _store, cached
 
 logger = logging.getLogger(__name__)
 _TTL = 300
@@ -97,11 +98,21 @@ def _spot_row(sym: str) -> dict:
     return {}
 
 
-def get_hk_quote(symbol: str) -> dict:
-    """单只港股实时行情（东财单只接口，失败回落列表缓存）"""
+def get_hk_quote(symbol: str, blocking: bool = True) -> dict:
+    """单只港股实时行情（东财单只接口，失败回落列表缓存）
+
+    blocking=False（自选列表等批量场景）：缓存未命中时直接返回空，
+    不发起慢网络请求，避免串行阻塞整个列表接口；报价由后续刷新补齐。
+    """
     sym = _normalize_hk(symbol)
     if not sym:
         return {}
+    key = ("hk_quote", sym)
+    if not blocking:
+        hit = _store.get(key)
+        if hit and hit["data"] and time.time() - hit["time"] < 60:
+            return hit["data"]
+        return {}          # 未命中缓存：不阻塞，快速返回空
 
     def _calc():
         try:
@@ -139,7 +150,7 @@ def get_hk_quote(symbol: str) -> dict:
             "amplitude": round((high - low) / pre * 100, 2) if high is not None and low is not None and pre else None,
         }
 
-    return cached(("hk_quote", sym), 60, _calc, neg_ttl=_NEG_TTL)
+    return cached(key, 60, _calc, neg_ttl=_NEG_TTL)
 
 
 def _kline_from_em(sym: str) -> list:
