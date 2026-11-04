@@ -6,7 +6,8 @@
     <div class="page-title" id="pageTitle">个股详情 · {{ stock_code }}</div>
 
     <div style="display:flex;gap:18px;align-items:flex-start">
-        <!-- ===== 左侧导航（雪球式，点击进入详情页） ===== -->
+        <!-- ===== 左侧导航（雪球式，点击进入详情页；港股无 A 股专属数据） ===== -->
+        {% if market == 'A' %}
         <aside class="side-nav">
             <div class="side-group">公司概况</div>
             <a class="side-item" onclick="scrollToCard('companyCard')">公司简介</a>
@@ -24,6 +25,7 @@
             <a class="side-item" href="/stock/{{ stock_code }}/info/announcements">最新公告</a>
             <a class="side-item" href="/stock/{{ stock_code }}/info/annual_reports">年度报告</a>
         </aside>
+        {% endif %}
 
         <!-- ===== 主内容 ===== -->
         <div style="flex:1;min-width:0">
@@ -36,7 +38,7 @@
             <div class="card">
                 <h3>走势
                     <span style="margin-left:10px;font-weight:normal">
-                        <button class="btn btn-sm" id="tabMin" onclick="switchChart('min')">分时</button>
+                        {% if market == 'A' %}<button class="btn btn-sm" id="tabMin" onclick="switchChart('min')">分时</button>{% endif %}
                         <button class="btn btn-sm" id="tabDay" onclick="switchChart('day')">日K</button>
                     </span>
                     <span id="minTip" class="tip" style="display:inline;margin-left:10px"></span>
@@ -108,7 +110,7 @@
             </div>
 
             <!-- 模拟交易 -->
-            <div class="card">
+            <div class="card" id="tradeCard">
                 <h3>💰 模拟交易（以最新行情价格成交）</h3>
                 <div style="display:flex;gap:24px;flex-wrap:wrap">
                     <div style="flex:1;min-width:260px">
@@ -131,7 +133,15 @@
 
 <script>
 const STOCK_CODE = '{{ stock_code }}';
+const MARKET = '{{ market }}';                     // 'A' | 'HK'
+const CURRENCY = MARKET === 'HK' ? 'HK$' : '¥';
 let klineChart = null;
+
+/* 港股：隐藏 A 股专属模块（估值/资金流/公司资料/模拟交易） */
+if (MARKET === 'HK') {
+    $('#valuationCard, #moneyflowCard, #companyCard, #tradeCard').hide();
+    $('#subSelect').val('volume');    // 港股默认副图成交量（单位万股）
+}
 
 function fv(v, nd = 2, suffix = '') {
     return (v === null || v === undefined) ? '--' : v.toFixed(nd) + suffix;
@@ -151,6 +161,7 @@ let chartMode = 'day';
 let minTimer = null, bidTimer = null;
 
 function switchChart(mode) {
+    if (MARKET === 'HK' && mode === 'min') mode = 'day';   // 港股无分时数据
     chartMode = mode;
     $('#tabMin').css({background: mode === 'min' ? '#1e88e5' : '', color: mode === 'min' ? '#fff' : ''});
     $('#tabDay').css({background: mode === 'day' ? '#1e88e5' : '', color: mode === 'day' ? '#fff' : ''});
@@ -268,7 +279,7 @@ function loadDetail() {
                 <div style="min-width:240px">
                     <h3 style="margin:0 0 4px">${d.stock_name} <span class="tip" style="display:inline">${d.stock_code}</span></h3>
                     <div style="margin-bottom:8px">${tags}</div>
-                    <div style="font-size:34px;font-weight:bold;color:${priceColor}">¥ ${fv(d.price)}</div>
+                    <div style="font-size:34px;font-weight:bold;color:${priceColor}">${CURRENCY} ${fv(d.price)}</div>
                     <div style="font-size:16px;color:${priceColor};margin-top:2px">
                         ${d.change != null ? (rising ? '+' : '') + d.change.toFixed(2) : '--'}
                         &nbsp;${pc(d.pct_change)}
@@ -284,6 +295,51 @@ function loadDetail() {
         $('#quoteTip').text(` 数据截至 ${d.trade_date || '--'}`);
     }).fail(function() {
         $('#quoteHeader').html('<div class="tip">行情详情加载失败，请刷新重试</div>');
+    });
+}
+
+/* ================= 港股行情头部 ================= */
+function loadHkDetail() {
+    $.getJSON('/api/market/hk_detail', {code: STOCK_CODE}).done(function(res) {
+        if (res.code !== 0) { $('#quoteHeader').html(`<div class="tip">${res.msg}</div>`); return; }
+        const d = res.data;
+        const rising = (d.change ?? 0) >= 0;
+        const priceColor = rising ? '#e53935' : '#2e7d32';
+        $('#pageTitle').text(`${d.stock_name} · ${fv(d.price)}（${pc(d.pct_change)}，${d.trade_date || ''}）`);
+        document.title = `${d.stock_name}(${d.stock_code}) - QuantDesk`;
+        const tags = ['港股', 'HKD', d.trade_date ? `数据截至 ${d.trade_date}` : '']
+            .filter(Boolean).map(t => `<span class="qtag">${t}</span>`).join('');
+        const num = (v, nd, unit) => (v === null || v === undefined) ? '--' : v.toFixed(nd) + unit;
+        const stats = [
+            ['最高', fv(d.high), cls(d.high - d.pre_close)], ['最低', fv(d.low), cls(d.low - d.pre_close)],
+            ['今开', fv(d.open), cls(d.open - d.pre_close)], ['昨收', fv(d.pre_close)],
+            ['成交量', num(d.volume_wan, 2, '万股'), ''],
+            ['成交额', num(d.amount_yi, 2, '亿'), ''],
+            ['换手率', num(d.turnover, 2, '%'), ''],
+            ['振幅', num(d.amplitude, 2, '%'), ''],
+            ['52周最高', fv(d.high_52w)], ['52周最低', fv(d.low_52w)],
+        ];
+        $('#quoteHeader').html(`
+            <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+                <div style="min-width:240px">
+                    <h3 style="margin:0 0 4px">${d.stock_name} <span class="tip" style="display:inline">${d.stock_code}</span></h3>
+                    <div style="margin-bottom:8px">${tags}</div>
+                    <div style="font-size:34px;font-weight:bold;color:${priceColor}">${CURRENCY} ${fv(d.price)}</div>
+                    <div style="font-size:16px;color:${priceColor};margin-top:2px">
+                        ${d.change != null ? (rising ? '+' : '') + d.change.toFixed(2) : '--'}
+                        &nbsp;${pc(d.pct_change)}
+                    </div>
+                </div>
+                <div style="flex:1;min-width:320px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px 18px">
+                    ${stats.map(([k, v, c]) => `
+                        <div style="display:flex;justify-content:space-between;border-bottom:1px dashed #eceff1;padding:3px 0">
+                            <span style="color:#90a4ae">${k}</span><span class="${c || ''}" style="font-weight:600">${v}</span>
+                        </div>`).join('')}
+                </div>
+            </div>`);
+        $('#quoteTip').text(` 数据截至 ${d.trade_date || '--'}`);
+    }).fail(function() {
+        $('#quoteHeader').html('<div class="tip">港股行情加载失败，请刷新重试</div>');
     });
 }
 
@@ -341,7 +397,7 @@ function onRangeChange() {
 
 function loadKline() {
     const days = $('#daysSelect').val();
-    const payload = {code: STOCK_CODE, kind: 'stock'};
+    const payload = {code: STOCK_CODE, kind: MARKET === 'HK' ? 'hk' : 'stock'};
     if (days === 'custom') {
         const s = $('#rangeStart').val(), e = $('#rangeEnd').val();
         if (!s || !e) return;            // 日期未选全不加载
@@ -373,7 +429,8 @@ function renderDayChart() {
              itemStyle: {color: '#e53935', color0: '#2e7d32', borderColor: '#e53935', borderColor0: '#2e7d32'}},
         ]
     };
-    option = IND.apply(option, data, ind, $('#subSelect').val(), '万手');
+    option = IND.apply(option, data, ind, $('#subSelect').val(),
+                       MARKET === 'HK' ? '万股' : '万手');
     klineChart.setOption(option, true);
     klineChart.resize();
 }
@@ -397,7 +454,14 @@ function toggleFav() {
     });
 }
 
-$(function() { loadDetail(); loadCompany(); switchChart('min'); loadValuation(); loadMoneyflow(); });
+$(function() {
+    if (MARKET === 'HK') {
+        loadHkDetail();
+        switchChart('day');          // 港股无分时，直接看日K
+    } else {
+        loadDetail(); loadCompany(); switchChart('min'); loadValuation(); loadMoneyflow();
+    }
+});
 
 /* ================= 资金流向 ================= */
 let mfData = null, mfChart = null, mfKey = 'main';

@@ -70,7 +70,9 @@ def hk():
 @page_bp.route("/stock_kline/<stock_code>")
 @login_required
 def stock_kline(stock_code):
-    return render_template("stock_kline.html", stock_code=stock_code)
+    """个股页：A 股（600000.SH）/ 港股（00700.HK）共用，前端按 market 分支"""
+    market = "HK" if stock_code.upper().endswith(".HK") else "A"
+    return render_template("stock_kline.html", stock_code=stock_code, market=market)
 
 
 # 个股信息详情页标题映射
