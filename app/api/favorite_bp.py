@@ -4,6 +4,7 @@ from flask import Blueprint, jsonify, request
 from flask_login import current_user, login_required
 
 from app.models.favorite_dao import WatchlistDAO
+from app.services.hk_service import get_hk_quote
 from app.services.market_service import MarketService
 
 favorite_bp = Blueprint("favorite", __name__, url_prefix="/api/favorite")
@@ -14,7 +15,21 @@ favorite_bp = Blueprint("favorite", __name__, url_prefix="/api/favorite")
 def list_favorites():
     items = WatchlistDAO.list_by_user(current_user.user_account)
     codes = [i["stock_code"] for i in items]
-    quotes = {q["stock_code"]: q for q in MarketService.get_realtime_quotes(codes)} if codes else {}
+    hk_codes = [c for c in codes if c.upper().endswith(".HK")]
+    a_codes = [c for c in codes if not c.upper().endswith(".HK")]
+    quotes = {q["stock_code"]: q for q in MarketService.get_realtime_quotes(a_codes)} if a_codes else {}
+    for c in hk_codes:          # 港股走单独行情源（东财单只接口）
+        q = get_hk_quote(c)
+        quotes[c] = {
+            "stock_code": c,
+            "stock_name": q.get("name") or c,
+            "trade_date": "",
+            "current_price": q.get("price"),
+            "pct_change": q.get("pct_change") if q.get("pct_change") is not None else 0.0,
+            "high": q.get("high"),
+            "low": q.get("low"),
+            "source": "akshare" if q else "none",
+        }
     data = []
     for i in items:
         q = quotes.get(i["stock_code"], {})
@@ -37,7 +52,10 @@ def add():
     code = (data.get("stock_code") or "").strip()
     if not code:
         return jsonify({"code": -1, "msg": "请传入股票代码", "data": {}})
-    name = data.get("stock_name") or MarketService.get_stock_name(code)
+    name = data.get("stock_name")
+    if not name:
+        name = (get_hk_quote(code).get("name") if code.upper().endswith(".HK")
+                else MarketService.get_stock_name(code)) or code
     if WatchlistDAO.add(current_user.user_account, code, name):
         return jsonify({"code": 0, "msg": f"{name}({code}) 已加入自选", "data": {}})
     return jsonify({"code": -1, "msg": "该股票已在自选中", "data": {}})
