@@ -28,7 +28,7 @@
     <div class="card">
         <h3>搜索添加自选股</h3>
         <div style="display:flex;gap:10px">
-            <input type="text" id="searchInput" placeholder="输入股票代码或名称，如 000001 / 平安" style="flex:1"
+            <input type="text" id="searchInput" placeholder="输入代码或名称（A股 / 港股），如 000001 / 平安 / 腾讯" style="flex:1"
                    onkeydown="if(event.key==='Enter')searchStock()">
             <button class="btn" onclick="searchStock()">搜索</button>
         </div>
@@ -133,8 +133,14 @@ function searchStock() {
         tip.text(`找到 ${res.data.length} 只匹配`).css('color', '#2e7d32');
         let html = '<table>';
         res.data.forEach(s => {
-            html += `<tr><td>${s.ts_code}</td><td>${s.name}</td><td>${s.industry || '--'}</td>
-                <td style="text-align:right"><button class="btn btn-sm" onclick="addFav('${s.ts_code}','${s.name}')">+ 自选</button></td></tr>`;
+            html += `<tr>
+                <td><a href="/stock_kline/${s.ts_code}" style="color:#1e88e5;text-decoration:none">${s.ts_code}</a></td>
+                <td><a href="/stock_kline/${s.ts_code}" style="color:#37474f;text-decoration:none">${s.name}</a></td>
+                <td>${s.industry || '--'}</td>
+                <td style="text-align:right">
+                    <a class="btn btn-sm btn-gray" style="text-decoration:none" href="/stock_kline/${s.ts_code}">看K线</a>
+                    <button class="btn btn-sm" onclick="addFav('${s.ts_code}','${s.name}')">+ 自选</button>
+                </td></tr>`;
         });
         box.html(html + '</table>').show();
     }).fail(function() { $('#searchTip').text('搜索失败，请重试').css('color', '#e53935'); });

@@ -162,7 +162,7 @@ function renderParams() {
 $('#btCode').on('input', function() {
     const kw = $(this).val().trim();
     if (!kw) { $('#btSearchTip').hide(); return; }
-    $.getJSON('/api/market/search', {q: kw}).done(function(res) {
+    $.getJSON('/api/market/search', {q: kw, market: 'a'}).done(function(res) {
         const rows = (res.data || []).slice(0, 8);
         if (!rows.length) { $('#btSearchTip').hide(); return; }
         $('#btSearchTip').html(rows.map(r =>
