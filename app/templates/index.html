@@ -74,9 +74,11 @@ function loadFavorites() {
             return;
         }
         let html = '';
+        let missingQuote = false;   // 是否存在港股报价缺失（待后台预热补齐）
         res.data.forEach(s => {
             const cls = s.pct_change >= 0 ? 'rise' : 'fall';
             const sign = s.pct_change >= 0 ? '+' : '';
+            if (s.current_price == null && /\.HK$/i.test(s.stock_code)) missingQuote = true;
             html += `<tr data-code="${s.stock_code}">
                 <td><a href="/stock_kline/${s.stock_code}" style="color:#1e88e5;text-decoration:none">${s.stock_code}<br><span style="color:#78909c">${s.stock_name}</span></a></td>
                 <td>${s.current_price ?? '--'}</td>
@@ -87,9 +89,20 @@ function loadFavorites() {
             </tr>`;
         });
         box.html(html);
+        // 港股报价由后台线程预热（东财接口约 9 秒），缺失时延迟自动补价，无需手动刷新
+        if (missingQuote) scheduleHkReprice();
     }).fail(function() {
         $('#favList').html('<tr><td colspan="7" class="empty-tip">加载失败，请刷新重试</td></tr>');
     });
+}
+
+let _repriceTimer = null;
+function scheduleHkReprice() {
+    if (_repriceTimer) return;   // 已有待执行的补价，避免重复
+    _repriceTimer = setTimeout(function() {
+        _repriceTimer = null;
+        loadFavorites();         // 预热线程完成后重新拉取，补齐港股价格
+    }, 10000);
 }
 
 function removeFav(code) {

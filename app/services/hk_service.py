@@ -56,8 +56,19 @@ def _normalize_hk(code: str) -> str:
     return s.zfill(5) if s.isdigit() and 1 <= len(s) <= 5 else ""
 
 
-def get_hk_list() -> list:
-    """港股实时行情列表（代码/名称/现价/涨跌幅/开高低/昨收）"""
+def get_hk_list(blocking: bool = True) -> list:
+    """港股实时行情列表（代码/名称/现价/涨跌幅/开高低/昨收）
+
+    blocking=False（自选列表批量场景）：缓存未命中时直接返回空，
+    不触发 akshare 全市场慢请求，避免阻塞列表接口。
+    """
+    key = ("hk_list",)
+    if not blocking:
+        hit = _store.get(key)
+        if hit and hit["data"] and time.time() - hit["time"] < _TTL:
+            return hit["data"]
+        return []
+
     def _calc():
         try:
             df = ak_call(ak.stock_hk_spot)
@@ -87,12 +98,12 @@ def get_hk_list() -> list:
         rows.sort(key=lambda x: x["pct"] if x["pct"] is not None else -999, reverse=True)
         return rows
 
-    return cached(("hk_list",), _TTL, _calc, neg_ttl=_NEG_TTL)
+    return cached(key, _TTL, _calc, neg_ttl=_NEG_TTL)
 
 
-def _spot_row(sym: str) -> dict:
+def _spot_row(sym: str, blocking: bool = True) -> dict:
     """从列表缓存里查单只（已停牌/不在列表则为空）"""
-    for r in get_hk_list():
+    for r in get_hk_list(blocking=blocking):
         if r["code"] == sym:
             return r
     return {}
@@ -112,7 +123,21 @@ def get_hk_quote(symbol: str, blocking: bool = True) -> dict:
         hit = _store.get(key)
         if hit and hit["data"] and time.time() - hit["time"] < 60:
             return hit["data"]
-        return {}          # 未命中缓存：不阻塞，快速返回空
+        # 单只缓存未命中：兜底查港股列表缓存（快数据源，缓存命中毫秒级）
+        row = _spot_row(sym, blocking=False)
+        if row:
+            return {
+                "code": row["code"],
+                "name": row["name"],
+                "price": row["price"],
+                "pre_close": row["prev_close"],
+                "change": None,
+                "pct_change": row["pct"],
+                "open": row["open"],
+                "high": row["high"],
+                "low": row["low"],
+            }
+        return {}          # 均未命中：不阻塞，快速返回空
 
     def _calc():
         try:
