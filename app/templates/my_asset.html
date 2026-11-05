@@ -240,6 +240,7 @@ function openTradeModal(side, code) {
     $('#tradeSubmitBtn').text(side === 'buy' ? '确认买入' : '确认卖出')
         .attr('class', 'btn ' + (side === 'buy' ? 'btn-red' : 'btn-green'));
     $('#tradeErr').text('');
+    _lastResolvedCode = '';
     $('#tradeCode').val(code || '').prop('readonly', !!code);
     $('#tradeName').text('--'); $('#tradePrice').val(''); $('#tradeQty').val('');
     $('#tradeAmount').val('--'); $('#feeEst').text('--'); $('#taxEst').text('--');
@@ -282,12 +283,19 @@ $('#tradeCode, #quickCode').on('input', function() {
 });
 
 // 代码确定 → 拉现价并回填
-$('#tradeCode').on('change', function() {
-    const code = $(this).val().trim().toUpperCase();
-    if (!isValidCode(code)) { $('#tradeName').text('--'); return; }
+// 用 input 事件兜底：原生 datalist 选中联想项时不触发 change（焦点仍在框内），
+// 导致选中后名称/股价不联动。input 在 datalist 选中时也会触发，据此识别代码。
+let _lastResolvedCode = '';
+function resolveCode(code) {
+    code = (code || '').trim().toUpperCase();
+    if (!isValidCode(code)) { $('#tradeName').text('--'); _lastResolvedCode = ''; return; }
+    if (code === _lastResolvedCode) return;      // 已识别的代码，避免重复拉行情
+    _lastResolvedCode = code;
     $('#tradePrice').val('');
     fillQuote(code);
-});
+}
+$('#tradeCode').on('input', function() { resolveCode($(this).val()); });
+$('#tradeCode').on('change', function() { resolveCode($(this).val()); });
 
 /* 有效代码：A股(6位.后缀) 或 可转债(11/12开头纯6位数字) */
 function isValidCode(code) {
