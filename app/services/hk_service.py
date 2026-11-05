@@ -24,6 +24,7 @@ _HK_SUFFIX = re.compile(r"\.HK$")
 
 _SEARCH_URL = "https://search-codetable.eastmoney.com/codetable/search/web"
 _QUOTE_URL = "https://push2.eastmoney.com/api/qt/stock/get"
+_TENCENT_QUOTE_URL = "https://qt.gtimg.cn/q=hk{code}"   # 腾讯港股报价（秒级，快于东财）
 
 
 def _f(v):
@@ -109,8 +110,44 @@ def _spot_row(sym: str, blocking: bool = True) -> dict:
     return {}
 
 
+def _quote_from_tencent(sym: str) -> dict:
+    """腾讯 qt.gtimg.cn 港股报价（快源，约 2 秒）→ 标准 quote 结构；失败返回空
+
+    字段（~ 分隔）：[1]名称 [2]代码 [3]现价 [4]昨收 [5]今开 [6]成交量(股)
+    [31]涨跌额 [32]涨跌幅 [33]最高 [34]最低 [37]成交额(港元)
+    """
+    try:
+        resp = http_get(_TENCENT_QUOTE_URL.format(code=sym), timeout=5)
+        txt = resp.text
+    except Exception as e:
+        logger.warning("腾讯港股报价失败 %s: %s", sym, e)
+        return {}
+    if '="' not in txt:
+        return {}
+    parts = txt.split('="')[1].rstrip('";\n').split("~")
+    if len(parts) < 35 or not parts[2]:
+        return {}
+    price, pre = _f(parts[3]), _f(parts[4])
+    high, low = _f(parts[33]), _f(parts[34])
+    vol, amt = _f(parts[6]), _f(parts[37])
+    return {
+        "code": parts[2] or sym,
+        "name": parts[1] or sym,
+        "price": price,
+        "pre_close": pre,
+        "change": _f(parts[31]),
+        "pct_change": _f(parts[32]),
+        "open": _f(parts[5]),
+        "high": high,
+        "low": low,
+        "volume_wan": round(vol / 1e4, 2) if vol is not None else None,
+        "amount_yi": round(amt / 1e8, 2) if amt is not None else None,
+        "amplitude": round((high - low) / pre * 100, 2) if high is not None and low is not None and pre else None,
+    }
+
+
 def get_hk_quote(symbol: str, blocking: bool = True) -> dict:
-    """单只港股实时行情（东财单只接口，失败回落列表缓存）
+    """单只港股实时行情（腾讯 qt.gtimg 优先，东财单只接口兜底，再回落列表缓存）
 
     blocking=False（自选列表等批量场景）：缓存未命中时直接返回空，
     不发起慢网络请求，避免串行阻塞整个列表接口；报价由后续刷新补齐。
@@ -140,7 +177,10 @@ def get_hk_quote(symbol: str, blocking: bool = True) -> dict:
         return {}          # 均未命中：不阻塞，快速返回空
 
     def _calc():
-        try:
+        q = _quote_from_tencent(sym)      # 快源优先（约 2 秒）
+        if q:
+            return q
+        try:                              # 兜底：东财单只接口
             resp = http_get(_QUOTE_URL, params={
                 "secid": f"116.{sym}", "fltt": 2, "invt": 2,
                 "fields": "f43,f44,f45,f46,f47,f48,f57,f58,f60,f168,f169,f170",

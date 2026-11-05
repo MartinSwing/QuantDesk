@@ -89,20 +89,23 @@ function loadFavorites() {
             </tr>`;
         });
         box.html(html);
-        // 港股报价由后台线程预热（东财接口约 9 秒），缺失时延迟自动补价，无需手动刷新
-        if (missingQuote) scheduleHkReprice();
+        // 港股报价由后台线程预热（腾讯接口约 2-7 秒），缺失时延迟自动补价，无需手动刷新
+        maybeReprice(missingQuote);
     }).fail(function() {
         $('#favList').html('<tr><td colspan="7" class="empty-tip">加载失败，请刷新重试</td></tr>');
     });
 }
 
-let _repriceTimer = null;
-function scheduleHkReprice() {
-    if (_repriceTimer) return;   // 已有待执行的补价，避免重复
+/* 港股报价缺失时，最多重试 3 轮（每轮 7 秒）自动补齐 */
+let _repriceTimer = null, _repriceTries = 0;
+function maybeReprice(missingQuote) {
+    if (!missingQuote) { _repriceTries = 0; return; }
+    if (_repriceTries >= 3) { _repriceTries = 0; return; }
+    _repriceTries++;
     _repriceTimer = setTimeout(function() {
         _repriceTimer = null;
-        loadFavorites();         // 预热线程完成后重新拉取，补齐港股价格
-    }, 10000);
+        loadFavorites();
+    }, 7000);
 }
 
 function removeFav(code) {

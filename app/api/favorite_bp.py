@@ -15,13 +15,26 @@ logger = logging.getLogger(__name__)
 favorite_bp = Blueprint("favorite", __name__, url_prefix="/api/favorite")
 
 
+_warm_lock = threading.Lock()
+_warming = set()   # 正在预热中的港股代码，避免重复起线程
+
+
 def _warm_hk_quote(code: str):
-    """后台线程预热港股报价缓存，避免阻塞 add 响应"""
+    """后台线程预热港股报价缓存，避免阻塞响应；同代码去重，防并发重复请求"""
+    with _warm_lock:
+        if code in _warming:
+            return
+        _warming.add(code)
+
     def _run():
         try:
             get_hk_quote(code, blocking=True)
         except Exception as e:
             logger.warning("港股报价预热失败 %s: %s", code, e)
+        finally:
+            with _warm_lock:
+                _warming.discard(code)
+
     threading.Thread(target=_run, daemon=True).start()
 
 
@@ -39,6 +52,8 @@ def list_favorites():
         except Exception as e:   # 单只失败不中断整个列表
             logger.warning("港股自选报价失败 %s: %s", c, e)
             q = {}
+        if not q:                # 报价缺失（缓存未命中）→ 后台预热，稍后自动补齐
+            _warm_hk_quote(c)
         quotes[c] = {
             "stock_code": c,
             "stock_name": q.get("name") or c,
