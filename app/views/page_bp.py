@@ -70,8 +70,14 @@ def hk():
 @page_bp.route("/stock_kline/<stock_code>")
 @login_required
 def stock_kline(stock_code):
-    """个股页：A 股（600000.SH）/ 港股（00700.HK）共用，前端按 market 分支"""
-    market = "HK" if stock_code.upper().endswith(".HK") else "A"
+    """个股页：A 股（600000.SH）/ 港股（00700.HK）/ 可转债（110077）共用，前端按 market 分支"""
+    from app.services.cb_service import normalize_cb
+    if stock_code.upper().endswith(".HK"):
+        market = "HK"
+    elif normalize_cb(stock_code):
+        market = "CB"
+    else:
+        market = "A"
     return render_template("stock_kline.html", stock_code=stock_code, market=market)
 
 

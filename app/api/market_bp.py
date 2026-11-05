@@ -17,6 +17,8 @@ from app.services.news_service import NewsService
 from app.services.factor_service import FactorService
 from app.services.earnings_calendar_service import get_calendar as earnings_calendar
 from app.services.hk_service import get_hk_detail, get_hk_kline, get_hk_list, search_hk
+from app.services.cb_service import (get_cb_detail, get_cb_kline, get_cb_list,
+                                     get_cb_quote, normalize_cb, search_cb)
 from app.services.regime_service import detect as detect_regime
 from app.services.screener_service import ScreenerService
 from app.services.valuation_service import get_history as valuation_history
@@ -147,6 +149,19 @@ def hk_detail():
     return ok(data)
 
 
+@market_bp.route("/cb_detail")
+@login_required
+def cb_detail():
+    """可转债个股头部行情（code 兼容 110077 / sh110077）"""
+    code = (request.args.get("code") or "").strip()
+    if not code:
+        return fail("请传入可转债代码")
+    data = get_cb_detail(code)
+    if not data or data.get("price") is None:
+        return fail("暂无可转债行情数据")
+    return ok(data)
+
+
 @market_bp.route("/realtime", methods=["POST"])
 @login_required
 def realtime():
@@ -161,24 +176,29 @@ def realtime():
 @market_bp.route("/search")
 @login_required
 def search():
-    """股票搜索：market=all|a|hk，默认 all（A 股为主，港股补充）"""
+    """股票搜索：market=all|a|hk|cb，默认 all（A 股 + 港股 + 可转债混排）"""
     keyword = (request.args.get("q") or "").strip()
     if not keyword:
         return jsonify({"code": -1, "msg": "请输入关键词", "data": []})
     market = (request.args.get("market") or "all").strip().lower()
-    if market not in ("all", "a", "hk"):
+    if market not in ("all", "a", "hk", "cb"):
         market = "all"
 
     a_rows = MarketService.search_stocks(keyword) if market in ("all", "a") else []
     hk_rows = search_hk(keyword) if market in ("all", "hk") else []
+    cb_rows = search_cb(keyword) if market in ("all", "cb") else []
 
     if market == "all":
-        # 纯数字代码（≤5 位）命中港股时置顶，其余 A 股在前、港股在后
+        # 纯数字代码命中可转债/港股时置顶，其余 A 股在前、可转债/港股在后
         kw = keyword.lstrip("0") or keyword
+        cb_exact = [r for r in cb_rows if r["symbol"] == kw] if kw.isdigit() else []
+        cb_rest = [r for r in cb_rows if r not in cb_exact]
         sym = kw.zfill(5) if kw.isdigit() and len(kw) <= 5 else ""
         exact = [r for r in hk_rows if r["symbol"] == sym] if sym else []
         rest = [r for r in hk_rows if r not in exact]
-        data = (exact + a_rows + rest)[:20]
+        data = (cb_exact + exact + a_rows + cb_rest + rest)[:20]
+    elif market == "cb":
+        data = cb_rows[:20]
     else:
         data = (a_rows or hk_rows)[:20]
     return jsonify({"code": 0, "msg": "成功", "data": data})
@@ -232,14 +252,16 @@ def _parse_range(data):
 @market_bp.route("/indicators", methods=["POST"])
 @login_required
 def indicators():
-    """K线 + 技术指标四件套（MACD/KDJ/RSI/BOLL），kind: stock|index|hk
+    """K线 + 技术指标四件套（MACD/KDJ/RSI/BOLL），kind: stock|index|hk|cb
     可选 start_date/end_date 指定区间（优先于 days）"""
     data = request.get_json(silent=True) or {}
     code = (data.get("code") or "").strip()
     kind = data.get("kind", "stock")
     if code.upper().endswith(".HK"):      # 港股代码强制走 hk，防前端漏传
         kind = "hk"
-    if kind not in ("stock", "index", "hk"):
+    elif normalize_cb(code):              # 可转债代码（11/12 开头 6 位数字）强制走 cb
+        kind = "cb"
+    if kind not in ("stock", "index", "hk", "cb"):
         kind = "stock"
     days = parse_int(data.get("days", 120), "days", 30, 1825, 120)
     if not code:

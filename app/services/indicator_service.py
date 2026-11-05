@@ -98,7 +98,7 @@ class IndicatorService:
     @staticmethod
     def get(code: str, kind: str, days: int,
             start_date=None, end_date=None) -> dict:
-        """kind: stock | index；返回 {kline, indicators}
+        """kind: stock | index | hk | cb；返回 {kline, indicators}
         传 start_date/end_date（YYYY-MM-DD）时按区间取数并参与缓存 key"""
         from app.services.market_service import MarketService
 
@@ -111,6 +111,9 @@ class IndicatorService:
             if kind == "hk":
                 from app.services.hk_service import get_hk_kline
                 kline = get_hk_kline(code, days, start_date, end_date)
+            elif kind == "cb":
+                from app.services.cb_service import get_cb_kline
+                kline = get_cb_kline(code, days, start_date, end_date)
             elif kind == "stock":
                 kline = MarketService.get_stock_kline(code, days, start_date, end_date)
             else:
