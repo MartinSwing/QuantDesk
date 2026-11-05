@@ -1,12 +1,39 @@
 # -*- coding: utf-8 -*-
 """资产服务：资产汇总（含持仓市值与盈亏实时计算）、资金出入"""
+import logging
+import threading
 from decimal import Decimal
 
 from app.extensions import db
 from app.models.asset_dao import AccountDAO
 from app.models.trade_dao import CapitalFlowDAO, PositionDAO
 from app.services.market_service import MarketService
+from app.services.cb_service import get_cb_quote, normalize_cb
 from config import settings
+
+logger = logging.getLogger(__name__)
+
+_cb_warm_lock = threading.Lock()
+_cb_warming = set()   # 正在预热中的可转债代码，避免并发重复请求
+
+
+def _warm_cb_quote(code: str):
+    """后台线程预热可转债报价缓存（腾讯源约 7s），不阻塞资产汇总响应"""
+    with _cb_warm_lock:
+        if code in _cb_warming:
+            return
+        _cb_warming.add(code)
+
+    def _run():
+        try:
+            get_cb_quote(code, blocking=True)
+        except Exception as e:
+            logger.warning("可转债报价预热失败 %s: %s", code, e)
+        finally:
+            with _cb_warm_lock:
+                _cb_warming.discard(code)
+
+    threading.Thread(target=_run, daemon=True).start()
 
 
 class AssetError(Exception):
@@ -24,7 +51,19 @@ class AssetService:
 
         positions = PositionDAO.list_by_user(user_account)
         codes = [p["stock_code"] for p in positions]
-        quotes = {q["stock_code"]: q for q in MarketService.get_realtime_quotes(codes)} if codes else {}
+        # A 股走 tushare 批量行情；可转债（11/12 开头 6 位数字）单独走 cb_service
+        cb_codes = [c for c in codes if normalize_cb(c)]
+        a_codes = [c for c in codes if c not in cb_codes]
+        quotes = {q["stock_code"]: q for q in MarketService.get_realtime_quotes(a_codes)} if a_codes else {}
+        for c in cb_codes:
+            cb = get_cb_quote(c, blocking=False) or {}
+            if not cb:               # 报价缺失 → 后台预热，稍后自动补齐
+                _warm_cb_quote(c)
+            quotes[c] = {
+                "stock_code": c,
+                "current_price": cb.get("price"),
+                "source": "cb" if cb else "none",
+            }
 
         hold_list = []
         total_market_value = 0.0
@@ -49,6 +88,7 @@ class AssetService:
                 "market_value": market_value,
                 "profit_loss": profit,
                 "profit_loss_rate": profit_rate,
+                "source": quote.get("source", "none") if quote else "none",
             })
 
         total_asset = round(balance + total_market_value, 2)

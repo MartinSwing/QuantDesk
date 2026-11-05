@@ -144,28 +144,63 @@ function loadSummary() {
         </tr>`);
         const box = $('#holdList');
         holdings = {};
+        let missingCb = false;   // 是否有可转债报价缺失（需延迟补价）
         if (d.hold_list.length === 0) {
             box.html('<tr><td colspan="7" class="empty-tip">暂无持仓</td></tr>');
         } else {
             box.html(d.hold_list.map(h => {
                 const cls = h.profit_loss >= 0 ? 'rise' : 'fall';
                 holdings[h.stock_code] = {name: h.stock_name, available: h.available_quantity};
+                const isCb = /^(11|12)\d{4}$/.test(h.stock_code);
+                const priceMissing = h.source === 'none' || h.current_price === null;
+                if (isCb && priceMissing) missingCb = true;
+                const priceText = priceMissing ? '--' : h.current_price;
+                const pnlText = priceMissing ? '--' : h.profit_loss.toFixed(2);
+                const rateText = priceMissing ? '--' : h.profit_loss_rate + '%';
                 return `<tr>
                     <td><a href="/stock_kline/${h.stock_code}" style="color:#1e88e5;text-decoration:none">${h.stock_code} ${h.stock_name}</a></td>
                     <td>${h.quantity} / ${h.available_quantity}</td>
-                    <td>${h.avg_cost.toFixed(3)}</td><td>${h.current_price}</td>
-                    <td>${h.market_value.toFixed(2)}</td>
-                    <td class="${cls}">${h.profit_loss.toFixed(2)}</td>
-                    <td class="${cls}">${h.profit_loss_rate}%
+                    <td>${h.avg_cost.toFixed(3)}</td><td>${priceText}</td>
+                    <td>${priceMissing ? '--' : h.market_value.toFixed(2)}</td>
+                    <td class="${cls}">${pnlText}</td>
+                    <td class="${cls}">${rateText}
                         <a href="javascript:void(0)" onclick="openTradeModal('sell','${h.stock_code}')" style="color:#ef5350;margin-left:6px;text-decoration:none">卖出</a>
                     </td>
                 </tr>`;
             }).join(''));
         }
+        if (missingCb) {
+            if (_assetRepriceTries === 0) scheduleAssetReprice();
+            else maybeAssetReprice(true);
+        } else {
+            _assetRepriceTries = 0;
+        }
     }).fail(function() {
         $('#summaryRow').html('<tr><td colspan="5" class="empty-tip">加载失败</td></tr>');
     });
     function balance0(d){ return d.total_asset - d.total_profit || 1; }
+}
+
+/* 可转债报价由后台预热（腾讯源约 7s），缺失时延迟自动补价，最多 3 轮 */
+let _assetRepriceTimer = null, _assetRepriceTries = 0;
+function scheduleAssetReprice() {
+    if (_assetRepriceTimer) return;
+    _assetRepriceTries = 0;
+    _assetRepriceTimer = setTimeout(function() {
+        _assetRepriceTimer = null;
+        _assetRepriceTries++;
+        loadSummary();
+    }, 8000);
+}
+/* loadSummary 重拉后若仍缺价，且在重试次数内，则再等一轮 */
+function maybeAssetReprice(missingCb) {
+    if (missingCb && _assetRepriceTries < 3) {
+        _assetRepriceTimer = setTimeout(function() {
+            _assetRepriceTimer = null;
+            _assetRepriceTries++;
+            loadSummary();
+        }, 8000);
+    }
 }
 
 function loadFlows() {
