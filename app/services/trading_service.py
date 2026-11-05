@@ -6,6 +6,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from app.extensions import db
 from app.models.trade_dao import CapitalFlowDAO, OrderDAO, PositionDAO
 from app.services.market_service import MarketService
+from app.services.cb_service import get_cb_quote, normalize_cb
 from config import settings
 
 
@@ -57,6 +58,17 @@ class TradingService:
         return price.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     @staticmethod
+    def _resolve_stock(stock_code: str) -> tuple:
+        """解析标的：返回 (stock_name, latest_price)。
+        可转债（11/12 开头 6 位数字）走 cb_service，A 股走 MarketService。"""
+        if normalize_cb(stock_code):
+            q = get_cb_quote(stock_code, blocking=True)
+            if q:
+                return q.get("name") or stock_code, q.get("price")
+            return stock_code, None
+        return MarketService.get_stock_name(stock_code), MarketService.get_latest_price(stock_code)
+
+    @staticmethod
     def _validate_trade_time(trade_time) -> datetime | None:
         """成交时间：不可为未来时间；为空则由数据库记录服务器时间"""
         if trade_time in (None, ""):
@@ -82,9 +94,9 @@ class TradingService:
     def buy(user_account: str, stock_code: str, quantity, price=None, trade_time=None) -> dict:
         quantity = TradingService._validate_quantity(quantity)
         trade_time = TradingService._validate_trade_time(trade_time)
-        stock_name = MarketService.get_stock_name(stock_code)
+        stock_name, latest = TradingService._resolve_stock(stock_code)
         if price is None:
-            price = MarketService.get_latest_price(stock_code)
+            price = latest
             if not price or price <= 0:
                 raise TradeError("暂无该股票行情数据，无法交易，请稍后再试")
         price = TradingService._validate_price(price)
@@ -133,9 +145,9 @@ class TradingService:
     def sell(user_account: str, stock_code: str, quantity, price=None, trade_time=None) -> dict:
         quantity = TradingService._validate_quantity(quantity)
         trade_time = TradingService._validate_trade_time(trade_time)
-        stock_name = MarketService.get_stock_name(stock_code)
+        stock_name, latest = TradingService._resolve_stock(stock_code)
         if price is None:
-            price = MarketService.get_latest_price(stock_code)
+            price = latest
             if not price or price <= 0:
                 raise TradeError("暂无该股票行情数据，无法交易，请稍后再试")
         price = TradingService._validate_price(price)

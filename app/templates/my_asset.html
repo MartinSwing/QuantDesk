@@ -273,10 +273,10 @@ $('#tradeCode, #quickCode').on('input', function() {
     clearTimeout(searchTimer);
     if (kw.length < 2) { $('#codeSuggest').empty(); return; }
     searchTimer = setTimeout(function() {
-        $.getJSON('/api/market/search', {q: kw, market: 'a'}).done(function(res) {
+        $.getJSON('/api/market/search', {q: kw, market: 'all'}).done(function(res) {
             if (res.code !== 0) return;
             $('#codeSuggest').html(res.data.map(s =>
-                `<option value="${s.ts_code}">${s.name}（${s.industry || 'A股'}）</option>`).join(''));
+                `<option value="${s.ts_code}">${s.name}（${s.industry || (s.market === 'CB' ? '可转债' : s.market === 'HK' ? '港股' : 'A股')}）</option>`).join(''));
         });
     }, 300);
 });
@@ -284,10 +284,15 @@ $('#tradeCode, #quickCode').on('input', function() {
 // 代码确定 → 拉现价并回填
 $('#tradeCode').on('change', function() {
     const code = $(this).val().trim().toUpperCase();
-    if (!/^\d{6}\.(SZ|SH|BJ)$/i.test(code)) { $('#tradeName').text('--'); return; }
+    if (!isValidCode(code)) { $('#tradeName').text('--'); return; }
     $('#tradePrice').val('');
     fillQuote(code);
 });
+
+/* 有效代码：A股(6位.后缀) 或 可转债(11/12开头纯6位数字) */
+function isValidCode(code) {
+    return /^\d{6}\.(SZ|SH|BJ)$/i.test(code) || /^(11|12)\d{4}$/.test(code);
+}
 
 $('#tradePrice, #tradeQty').on('input', recalc);
 
@@ -312,7 +317,7 @@ function validateTrade() {
     const timeStr = $('#tradeTime').val();
     const err = msg => { $('#tradeErr').text(msg); return !msg; };
 
-    if (!/^\d{6}\.(SZ|SH|BJ)$/i.test(code)) return err('请输入正确的股票代码（如 000001.SZ）');
+    if (!isValidCode(code)) return err('请输入正确的股票代码（如 000001.SZ 或 110077 可转债）');
     if (!price || price <= 0) return err('股价必须为正数');
     if (price > 100000) return err('股价数值异常，请检查');
     if (!qty || qty <= 0) return err('交易数量必须大于0');

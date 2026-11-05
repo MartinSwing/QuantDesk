@@ -169,8 +169,48 @@ def realtime():
     codes = data.get("stock_codes", [])
     if not codes:
         return jsonify({"code": -1, "msg": "请传入股票代码列表", "data": []})
-    quotes = MarketService.get_realtime_quotes(codes[:50])  # 上限50只，防滥用
-    return jsonify({"code": 0, "msg": "成功", "data": quotes})
+    codes = codes[:50]  # 上限50只，防滥用
+
+    # 可转债（11/12 开头 6 位数字）与 A 股分流，分别取行情
+    cb_codes = [c for c in codes if normalize_cb(c)]
+    a_codes = [c for c in codes if c not in cb_codes]
+    quotes = MarketService.get_realtime_quotes(a_codes) if a_codes else []
+
+    cb_map = {}
+    for c in cb_codes:
+        q = get_cb_quote(c, blocking=False)
+        if q:
+            cb_map[c] = {
+                "stock_code": c,
+                "stock_name": q.get("name") or c,
+                "trade_date": "",
+                "current_price": q.get("price"),
+                "pct_change": q.get("pct_change") if q.get("pct_change") is not None else 0.0,
+                "volume": None,
+                "amount": None,
+                "high": q.get("high"),
+                "low": q.get("low"),
+                "source": "cb",
+            }
+        else:
+            cb_map[c] = {
+                "stock_code": c,
+                "stock_name": c,
+                "trade_date": "",
+                "current_price": None,
+                "pct_change": 0.0,
+                "volume": None,
+                "amount": None,
+                "high": None,
+                "low": None,
+                "source": "none",
+            }
+
+    # 保持原始顺序输出
+    ordered = [cb_map[c] if c in cb_map else next(
+        (q for q in quotes if q["stock_code"] == c), None) for c in codes]
+    ordered = [q for q in ordered if q is not None]
+    return jsonify({"code": 0, "msg": "成功", "data": ordered})
 
 
 @market_bp.route("/search")
