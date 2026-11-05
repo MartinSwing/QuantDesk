@@ -388,4 +388,4 @@ def search_hk(keyword: str, limit: int = 10) -> list:
             })
         return out[:limit]
 
-    return cached(("hk_search", kw.lower(), limit), 600, _calc, neg_ttl=_NEG_TTL)
+    return cached(("hk_search", kw.lower(), limit), 600, _calc, neg_ttl=_NEG_TTL) or []

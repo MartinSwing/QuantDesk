@@ -227,6 +227,10 @@ def search():
     a_rows = MarketService.search_stocks(keyword) if market in ("all", "a") else []
     hk_rows = search_hk(keyword) if market in ("all", "hk") else []
     cb_rows = search_cb(keyword) if market in ("all", "cb") else []
+    # cached 负缓存命中时可能返回 None，统一兜底为空列表，避免迭代 None 抛异常
+    a_rows = a_rows or []
+    hk_rows = hk_rows or []
+    cb_rows = cb_rows or []
 
     if market == "all":
         # 纯数字代码命中可转债/港股时置顶，其余 A 股在前、可转债/港股在后
