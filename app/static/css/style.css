@@ -162,3 +162,50 @@ input:focus, select:focus { border-color: #4fc3f7; }
     .pager .pg-ellipsis { min-width: 20px; height: 28px; }
     .pager .pg-info { font-size: 12px; margin-right: 4px; }
 }
+
+/* ---------- 我的资产：持仓表格（可排序 + 美化） ---------- */
+.hold-table th {
+    padding: 10px;
+    background: #f7f9fb;
+    border-bottom: 1px solid #e3e8ee;
+    white-space: nowrap;
+}
+.hold-table th.sortable { cursor: pointer; transition: color .15s, background .15s; }
+.hold-table th.sortable:hover { color: #1e88e5; background: #eef5fb; }
+.hold-table th.sorted { color: #1e88e5; font-weight: bold; }
+.hold-table .sort-arrow {
+    display: inline-block;
+    width: 13px;
+    margin-left: 3px;
+    font-size: 11px;
+    color: #b0bec5;
+}
+.hold-table th.sorted .sort-arrow { color: #1e88e5; }
+.hold-table td { padding: 10px; font-variant-numeric: tabular-nums; }
+.hold-table th.num, .hold-table td.num { text-align: right; }
+.hold-table tbody tr:nth-child(even) td { background: #fbfcfe; }
+.hold-table tbody tr:hover td { background: #eef6fd; }
+.hold-table .code-link { font-weight: 600; color: #1e88e5; text-decoration: none; }
+.hold-table .code-link:hover { text-decoration: underline; }
+.hold-table .stock-name { color: #546e7a; margin-left: 6px; }
+.hold-table .mkt-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    font-size: 12px;
+    border-radius: 4px;
+    background: #fff3e0;
+    color: #ef6c00;
+    vertical-align: 1px;
+}
+.hold-table .sell-link {
+    margin-left: 8px;
+    padding: 2px 9px;
+    font-size: 13px;
+    color: #ef5350;
+    border: 1px solid #ffcdd2;
+    border-radius: 4px;
+    text-decoration: none;
+    transition: background .15s;
+}
+.hold-table .sell-link:hover { background: #ffebee; }

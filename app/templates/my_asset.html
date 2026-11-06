@@ -36,9 +36,15 @@
 
     <div class="card">
         <h3>当前持仓</h3>
-        <table>
+        <table class="hold-table" id="holdTable">
             <thead><tr>
-                <th>股票</th><th>持仓/可卖</th><th>成本价</th><th>现价</th><th>市值</th><th>盈亏</th><th>盈亏比例</th>
+                <th class="sortable" data-key="stock_code">股票<span class="sort-arrow">⇅</span></th>
+                <th class="sortable num" data-key="quantity">持仓/可卖<span class="sort-arrow">⇅</span></th>
+                <th class="sortable num" data-key="avg_cost">成本价<span class="sort-arrow">⇅</span></th>
+                <th class="sortable num" data-key="current_price">现价<span class="sort-arrow">⇅</span></th>
+                <th class="sortable num" data-key="market_value">市值<span class="sort-arrow">⇅</span></th>
+                <th class="sortable num" data-key="profit_loss">盈亏<span class="sort-arrow">⇅</span></th>
+                <th class="sortable num" data-key="profit_loss_rate">盈亏比例<span class="sort-arrow">⇅</span></th>
             </tr></thead>
             <tbody id="holdList"><tr><td colspan="7" class="loading">加载中...</td></tr></tbody>
         </table>
@@ -127,6 +133,77 @@
 /* ================= 数据加载 ================= */
 let holdings = {};   // {code: {name, available}}
 let quoteCache = {}; // {code: {name, price}}
+let holdData = [];   // 持仓原始数据（排序渲染共用）
+/* 持仓排序状态：dir 0=默认顺序 1=升序 -1=降序；刷新/交易后保留不重置 */
+let holdSort = {key: null, dir: 0};
+const HOLD_NUM_KEYS = ['quantity', 'avg_cost', 'current_price', 'market_value', 'profit_loss', 'profit_loss_rate'];
+
+function sortHoldData(rows) {
+    if (!holdSort.key || holdSort.dir === 0) return rows.slice();
+    const key = holdSort.key, dir = holdSort.dir;
+    const isNum = HOLD_NUM_KEYS.indexOf(key) !== -1;
+    const val = r => isNum
+        ? (r[key] === null || r[key] === undefined || r[key] === '' ? null : Number(r[key]))
+        : String(r[key] === null || r[key] === undefined ? '' : r[key]);
+    return rows.slice().sort((a, b) => {
+        let va = val(a), vb = val(b);
+        const aMiss = isNum ? va === null : va === '';
+        const bMiss = isNum ? vb === null : vb === '';
+        if (aMiss && bMiss) return 0;
+        if (aMiss) return 1;          // 缺失报价（--）固定排末尾
+        if (bMiss) return -1;
+        if (isNum) return (va - vb) * dir;
+        return va.localeCompare(vb, 'zh') * dir;
+    });
+}
+
+function updateHoldSortHeads() {
+    $('#holdTable th.sortable').each(function() {
+        const th = $(this);
+        const active = holdSort.key === th.data('key') && holdSort.dir !== 0;
+        th.toggleClass('sorted', active);
+        th.find('.sort-arrow').text(active ? (holdSort.dir === 1 ? '▲' : '▼') : '⇅');
+    });
+}
+
+function renderHoldTable() {
+    const box = $('#holdList');
+    updateHoldSortHeads();
+    if (!holdData.length) {
+        box.html('<tr><td colspan="7" class="empty-tip">暂无持仓</td></tr>');
+        return;
+    }
+    box.html(sortHoldData(holdData).map(h => {
+        const cls = h.profit_loss >= 0 ? 'rise' : 'fall';
+        const isCb = /^(11|12)\d{4}$/.test(h.stock_code);
+        const priceMissing = h.source === 'none' || h.current_price === null;
+        const priceText = priceMissing ? '--' : h.current_price;
+        const pnlText = priceMissing ? '--' : h.profit_loss.toFixed(2);
+        const rateText = priceMissing ? '--' : h.profit_loss_rate + '%';
+        return `<tr>
+            <td><a class="code-link" href="/stock_kline/${h.stock_code}">${h.stock_code}</a><span class="stock-name">${h.stock_name}</span>${isCb ? '<span class="mkt-tag">转债</span>' : ''}</td>
+            <td class="num">${h.quantity} / ${h.available_quantity}</td>
+            <td class="num">${h.avg_cost.toFixed(3)}</td><td class="num">${priceText}</td>
+            <td class="num">${priceMissing ? '--' : h.market_value.toFixed(2)}</td>
+            <td class="num ${cls}">${pnlText}</td>
+            <td class="num ${cls}">${rateText}
+                <a class="sell-link" href="javascript:void(0)" onclick="openTradeModal('sell','${h.stock_code}')">卖出</a>
+            </td>
+        </tr>`;
+    }).join(''));
+}
+
+/* 列头点击：无 → 升序 → 降序 → 默认顺序 循环；点其他列直接升序 */
+$(document).on('click', '#holdTable th.sortable', function() {
+    const key = $(this).data('key');
+    if (holdSort.key === key && holdSort.dir !== 0) {
+        if (holdSort.dir === 1) { holdSort.dir = -1; }
+        else { holdSort = {key: null, dir: 0}; }
+    } else {
+        holdSort = {key: key, dir: 1};
+    }
+    renderHoldTable();
+});
 
 function loadSummary() {
     $.getJSON('/api/asset/summary').done(function(res) {
@@ -144,31 +221,14 @@ function loadSummary() {
         </tr>`);
         const box = $('#holdList');
         holdings = {};
+        holdData = d.hold_list || [];
         let missingCb = false;   // 是否有可转债报价缺失（需延迟补价）
-        if (d.hold_list.length === 0) {
-            box.html('<tr><td colspan="7" class="empty-tip">暂无持仓</td></tr>');
-        } else {
-            box.html(d.hold_list.map(h => {
-                const cls = h.profit_loss >= 0 ? 'rise' : 'fall';
-                holdings[h.stock_code] = {name: h.stock_name, available: h.available_quantity};
-                const isCb = /^(11|12)\d{4}$/.test(h.stock_code);
-                const priceMissing = h.source === 'none' || h.current_price === null;
-                if (isCb && priceMissing) missingCb = true;
-                const priceText = priceMissing ? '--' : h.current_price;
-                const pnlText = priceMissing ? '--' : h.profit_loss.toFixed(2);
-                const rateText = priceMissing ? '--' : h.profit_loss_rate + '%';
-                return `<tr>
-                    <td><a href="/stock_kline/${h.stock_code}" style="color:#1e88e5;text-decoration:none">${h.stock_code} ${h.stock_name}</a></td>
-                    <td>${h.quantity} / ${h.available_quantity}</td>
-                    <td>${h.avg_cost.toFixed(3)}</td><td>${priceText}</td>
-                    <td>${priceMissing ? '--' : h.market_value.toFixed(2)}</td>
-                    <td class="${cls}">${pnlText}</td>
-                    <td class="${cls}">${rateText}
-                        <a href="javascript:void(0)" onclick="openTradeModal('sell','${h.stock_code}')" style="color:#ef5350;margin-left:6px;text-decoration:none">卖出</a>
-                    </td>
-                </tr>`;
-            }).join(''));
-        }
+        holdData.forEach(h => {
+            holdings[h.stock_code] = {name: h.stock_name, available: h.available_quantity};
+            const isCb = /^(11|12)\d{4}$/.test(h.stock_code);
+            if (isCb && (h.source === 'none' || h.current_price === null)) missingCb = true;
+        });
+        renderHoldTable();
         if (missingCb) {
             if (_assetRepriceTries === 0) scheduleAssetReprice();
             else maybeAssetReprice(true);
