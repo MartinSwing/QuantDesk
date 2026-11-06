@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 """
 港股三大指数服务
-- 指数实时行情：新浪 stock_hk_index_spot_sina（免费、稳定，含点位/涨跌额/涨跌幅/高低）
+- 指数实时行情：直连新浪 hq.sinajs.cn（免费、稳定，含点位/涨跌额/涨跌幅/高低）
+  注：不调用 akshare 的 stock_hk_index_spot_sina，因其内部用裸 requests.get，
+  在本机会触发 certifi CA 证书路径失效（TLS 握手失败）；改用 web_client.http_get
+  （trust_env=False + 系统有效 CA）直连，并自行解析返回字段。
 - 成分股列表：
   - 恒生指数 HSI：yfiua 官方成分股静态 JSON（88 只，数据源自恒生指数公司）
   - 恒生科技 HSTECH / 恒生国企 HSCEI：恒生官网免费页仅公开 Top 10，
@@ -9,10 +12,9 @@
 - 内存缓存：行情 300s / 成分股 86400s（成分股变动低频，缓存一天）
 """
 import logging
+import re
 
-import akshare as ak
-
-from app.datasources.web_client import ak_call, http_get
+from app.datasources.web_client import http_get
 from app.utils.cache import cached
 
 logger = logging.getLogger(__name__)
@@ -25,6 +27,9 @@ HK_INDEXES = {
     "HSTECH": "恒生科技指数",
     "HSCEI": "恒生中国企业指数",
 }
+
+# 新浪港股指数实时行情接口（hkHSI / hkHSTECH / hkHSCEI）
+_SINA_QUOTE_URL = "https://hq.sinajs.cn/rn=mtf2t&list=hkHSI,hkHSTECH,hkHSCEI"
 
 # 恒生官网成分股数据源（yfiua 静态 JSON，数据源自恒生指数公司）
 _CONS_URL = "https://yfiua.github.io/index-constituents/constituents-{code}.json"
@@ -66,33 +71,48 @@ def _f(v):
     return f if f == f else None
 
 
+def _parse_sina(text: str) -> list:
+    """解析新浪 hq.sinajs.cn 返回文本，提取三大指数行情
+
+    每行格式：var hq_str_hkHSI="HSI,名称,今开,昨收,最高,最低,最新价,涨跌额,涨跌幅,...";
+    字段下标：0代码 1名称 2今开 3昨收 4最高 5最低 6最新价 7涨跌额 8涨跌幅
+    """
+    rows = []
+    for m in re.finditer(r'hq_str_hk(\w+)="([^"]*)"', text):
+        code = m.group(1)
+        if code not in HK_INDEXES:
+            continue
+        parts = m.group(2).split(",")
+        if len(parts) < 9:
+            continue
+        rows.append({
+            "code": code,
+            "name": parts[1] or HK_INDEXES[code],
+            "price": _f(parts[6]),
+            "change": _f(parts[7]),
+            "pct_change": _f(parts[8]),
+            "open": _f(parts[2]),
+            "high": _f(parts[4]),
+            "low": _f(parts[5]),
+            "prev_close": _f(parts[3]),
+        })
+    return rows
+
+
 def get_hk_index_quotes() -> list:
     """三大指数实时行情 [{code,name,price,change,pct_change,open,high,low,prev_close}]"""
     def _calc():
         try:
-            df = ak_call(ak.stock_hk_index_spot_sina)
+            resp = http_get(_SINA_QUOTE_URL,
+                            headers={"Referer": "https://vip.stock.finance.sina.com.cn/"},
+                            timeout=10)
+            resp.encoding = "gb18030"
+            rows = _parse_sina(resp.text)
         except Exception as e:
             logger.warning("港股指数实时行情拉取失败: %s", e)
             return []
-        if df is None or df.empty:
+        if not rows:
             return []
-        by_code = {str(r.get("代码")): r for _, r in df.iterrows()}
-        rows = []
-        for code, name in HK_INDEXES.items():
-            r = by_code.get(code)
-            if r is None:
-                continue
-            rows.append({
-                "code": code,
-                "name": str(r.get("名称") or name),
-                "price": _f(r.get("最新价")),
-                "change": _f(r.get("涨跌额")),
-                "pct_change": _f(r.get("涨跌幅")),
-                "open": _f(r.get("今开")),
-                "high": _f(r.get("最高")),
-                "low": _f(r.get("最低")),
-                "prev_close": _f(r.get("昨收")),
-            })
         return rows
 
     return cached(("hk_index_quotes",), _QUOTE_TTL, _calc) or []
