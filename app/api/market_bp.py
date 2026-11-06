@@ -18,6 +18,7 @@ from app.services.factor_service import FactorService
 from app.services.earnings_calendar_service import get_calendar as earnings_calendar
 from app.services.ipo_service import get_ipo_list
 from app.services.hk_service import get_hk_detail, get_hk_kline, get_hk_list, search_hk
+from app.services.hk_index_service import get_hk_index_cons, get_hk_index_quotes
 from app.services.cb_service import (get_cb_detail, get_cb_kline, get_cb_list,
                                      get_cb_quote, normalize_cb, search_cb)
 from app.services.regime_service import detect as detect_regime
@@ -128,6 +129,27 @@ def hk_list():
     if not rows:
         return fail("港股行情暂不可用，请稍后重试")
     return ok(rows)
+
+
+@market_bp.route("/hk_indexes")
+@login_required
+def hk_indexes():
+    """港股三大指数实时行情（恒生指数/恒生科技/恒生国企）"""
+    rows = get_hk_index_quotes()
+    if not rows:
+        return fail("港股指数行情暂不可用，请稍后重试")
+    return ok(rows)
+
+
+@market_bp.route("/hk_index_cons")
+@login_required
+def hk_index_cons():
+    """港股指数成分股列表（code: HSI/HSTECH/HSCEI）"""
+    code = (request.args.get("code") or "").strip().upper()
+    result = get_hk_index_cons(code)
+    if not result:
+        return fail("暂无该指数成分股数据")
+    return ok(result)
 
 
 @market_bp.route("/hk_kline")

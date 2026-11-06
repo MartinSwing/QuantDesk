@@ -221,3 +221,32 @@ input:focus, select:focus { border-color: #4fc3f7; }
 .ipo-tag.pending { background: #e3f2fd; color: #1e88e5; }
 .ipo-tag.waiting { background: #eceff1; color: #546e7a; }
 .ipo-tag.listed { background: #e8f5e9; color: #2e7d32; }
+
+/* ---------- 港股三大指数 ---------- */
+.hk-index-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.hk-index-card {
+    background: #f8fafc;
+    border: 1px solid #e3e8ee;
+    border-radius: 10px;
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+.hk-index-card:hover { border-color: #1e88e5; box-shadow: 0 3px 10px rgba(30,136,229,.12); transform: translateY(-1px); }
+.hk-index-card.active { border-color: #1e88e5; background: #f0f7ff; }
+.hk-index-name { font-size: 15px; color: #546e7a; margin-bottom: 8px; }
+.hk-index-card.active .hk-index-name { color: #1e88e5; font-weight: bold; }
+.hk-index-price { font-size: 26px; font-weight: bold; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.hk-index-chg { margin-top: 8px; display: flex; gap: 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.hk-cons-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 10px; border: 1px solid #eceff1; border-radius: 6px;
+    text-decoration: none; color: #37474f; font-size: 14px;
+    transition: border-color .15s, background .15s;
+}
+.hk-cons-item:hover { border-color: #90caf9; background: #f0f7ff; }
+.hk-cons-code { font-weight: bold; color: #1e88e5; font-variant-numeric: tabular-nums; }
+.hk-cons-name { color: #546e7a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 720px) {
+    .hk-index-grid { grid-template-columns: 1fr; }
+}

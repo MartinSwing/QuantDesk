@@ -4,6 +4,13 @@
 <div class="container">
     <div class="page-title">港股行情 <span class="tip">数据来源 akshare · 点击个股进入K线页</span></div>
 
+    <!-- 三大指数 -->
+    <div class="card" style="margin-bottom:18px">
+        <h3>🇭🇰 港股三大指数 <span class="tip" style="display:inline">点击指数查看成分股</span></h3>
+        <div id="hkIndexCards" class="hk-index-grid"><div class="loading">加载中...</div></div>
+        <div id="hkIndexCons" style="display:none;margin-top:16px"></div>
+    </div>
+
     <div class="card">
         <h3>🇭🇰 港股实时行情</h3>
         <div id="hkTable"><div class="loading">加载中...</div></div>
@@ -30,6 +37,56 @@ function loadHkList() {
     }).fail(function() { $('#hkTable').html('<div class="tip">加载失败，请刷新重试</div>'); });
 }
 
-$(function() { loadHkList(); });
+/* ============ 三大指数 ============ */
+let _curIndexCode = null;
+function loadHkIndexes() {
+    $.getJSON('/api/market/hk_indexes').done(function(res) {
+        if (res.code !== 0) {
+            $('#hkIndexCards').html(`<div class="tip" style="color:#e53935">${res.msg}</div>`);
+            return;
+        }
+        $('#hkIndexCards').html(res.data.map((x, i) => {
+            const cls = (x.pct_change ?? 0) >= 0 ? 'rise' : 'fall';
+            const sign = (x.pct_change ?? 0) >= 0 ? '+' : '';
+            return `<div class="hk-index-card ${_curIndexCode === x.code ? 'active' : ''}"
+                data-code="${x.code}" onclick="toggleIndexCons('${x.code}')">
+                <div class="hk-index-name">${x.name}</div>
+                <div class="hk-index-price ${cls}">${x.price != null ? x.price.toLocaleString('zh-CN', {minimumFractionDigits:2, maximumFractionDigits:2}) : '--'}</div>
+                <div class="hk-index-chg">
+                    <span class="${cls}">${sign}${x.change ?? '--'}</span>
+                    <span class="${cls}">${x.pct_change != null ? sign + x.pct_change.toFixed(2) + '%' : '--'}</span>
+                </div>
+            </div>`;
+        }).join(''));
+    }).fail(function() { $('#hkIndexCards').html('<div class="tip">加载失败，请刷新重试</div>'); });
+}
+
+function toggleIndexCons(code) {
+    if (_curIndexCode === code) {
+        // 再次点击收起
+        _curIndexCode = null;
+        $('#hkIndexCons').hide().html('');
+        $('#hkIndexCards .hk-index-card').removeClass('active');
+        return;
+    }
+    _curIndexCode = code;
+    $('#hkIndexCards .hk-index-card').removeClass('active');
+    $('#hkIndexCards .hk-index-card[data-code="' + code + '"]').addClass('active');
+    const box = $('#hkIndexCons');
+    box.html('<div class="loading">成分股加载中...</div>').show();
+    $.getJSON('/api/market/hk_index_cons', {code: code}).done(function(res) {
+        if (res.code !== 0) { box.html(`<div class="tip" style="color:#e53935">${res.msg}</div>`); return; }
+        const d = res.data;
+        const tip = d.full ? `共 ${d.total} 只成分股` : `共 ${d.total} 只（官网公开 Top ${d.total}，完整列表需恒生官方数据）`;
+        box.html(`<div class="tip" style="color:#546e7a">${d.name} · ${tip}</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px">
+            ${d.constituents.map(c => `<a class="hk-cons-item" href="/stock_kline/${c.code}">
+                <span class="hk-cons-code">${c.code.replace('.HK','')}</span>
+                <span class="hk-cons-name">${c.name}</span>
+            </a>`).join('')}</div>`);
+    }).fail(function() { box.html('<div class="tip">成分股加载失败，请重试</div>'); });
+}
+
+$(function() { loadHkIndexes(); loadHkList(); });
 </script>
 {% endblock %}
