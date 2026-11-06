@@ -16,6 +16,7 @@ from app.services.moneyflow_service import get_north_flow, get_stock_moneyflow
 from app.services.news_service import NewsService
 from app.services.factor_service import FactorService
 from app.services.earnings_calendar_service import get_calendar as earnings_calendar
+from app.services.ipo_service import get_ipo_list
 from app.services.hk_service import get_hk_detail, get_hk_kline, get_hk_list, search_hk
 from app.services.cb_service import (get_cb_detail, get_cb_kline, get_cb_list,
                                      get_cb_quote, normalize_cb, search_cb)
@@ -110,6 +111,13 @@ def factors():
 def earnings():
     """财报日历：财报披露日历 + 业绩快报（营收/利润同比）"""
     return ok(earnings_calendar())
+
+
+@market_bp.route("/ipo")
+@login_required
+def ipo():
+    """打新股：近期新股申购列表（即将申购/申购中 + 近期已上市）"""
+    return ok(get_ipo_list())
 
 
 @market_bp.route("/hk_list")

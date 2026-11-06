@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}打新股 - QuantDesk{% endblock %}
+{% block content %}
+<div class="container">
+    <div class="page-title">打新股 · 新股申购</div>
+
+    <div class="card" style="margin-bottom:14px">
+        <h3>🎯 即将申购 / 申购中 <span class="tip" id="ipoUpdTime" style="display:inline"></span></h3>
+        <div class="tip">按申购日期排序，红色为今日可申购；申购上限即顶格申购所需数量（万股）</div>
+        <div id="upcomingTable"><div class="loading">加载中...</div></div>
+    </div>
+
+    <div class="card">
+        <h3>📈 近期申购回顾 <span class="tip">近 30 天已申购新股，已上市的点击行查看个股K线</span></h3>
+        <div id="recentTable"><div class="loading">加载中...</div></div>
+    </div>
+</div>
+
+<script>
+function tag(s) {
+    if (s === '今日申购') return '<span class="ipo-tag today">今日申购</span>';
+    if (s === '已上市') return '<span class="ipo-tag listed">已上市</span>';
+    if (s === '待申购') return '<span class="ipo-tag pending">待申购</span>';
+    return '<span class="ipo-tag waiting">待上市</span>';
+}
+const num = (v, d) => v == null ? '--' : Number(v).toFixed(d);
+const txt = v => (v == null || v === '') ? '--' : v;
+
+function loadIpo() {
+    $.getJSON('/api/market/ipo').done(function(res) {
+        if (res.code !== 0) {
+            $('#upcomingTable').html('<div class="tip">加载失败，请刷新重试</div>');
+            $('#recentTable').html('<div class="tip">加载失败，请刷新重试</div>');
+            return;
+        }
+        const d = res.data;
+        $('#ipoUpdTime').text(`（更新时间 ${d.update_time}）`);
+
+        $('#upcomingTable').html(d.upcoming.length ? `<div style="overflow-x:auto"><table class="ipo-table" style="width:100%">
+            <thead><tr><th>新股</th><th>申购代码</th><th>申购日</th><th>上市日</th><th>发行价(元)</th><th>发行市盈率</th><th>发行总量(万股)</th><th>网上发行量(万股)</th><th>申购上限(万股)</th><th>状态</th></tr></thead>
+            <tbody>${d.upcoming.map(r => `<tr class="${r.status === '今日申购' ? 'ipo-today-row' : ''}">
+                <td><b>${txt(r.name)}</b></td>
+                <td>${txt(r.sub_code)}</td>
+                <td>${txt(r.issue_date)}</td>
+                <td>${r.ipo_date ? `<a href="/stock_kline/${r.ts_code}" style="color:#1e88e5;text-decoration:none">${r.ipo_date}</a>` : '--'}</td>
+                <td>${num(r.price, 2)}</td>
+                <td>${num(r.pe, 1)}</td>
+                <td>${num(r.amount, 2)}</td>
+                <td>${num(r.market_amount, 2)}</td>
+                <td>${num(r.limit_amount, 2)}</td>
+                <td>${tag(r.status)}</td>
+            </tr>`).join('')}</tbody></table></div>`
+            : '<div class="empty-tip">近期暂无新股申购安排</div>');
+
+        $('#recentTable').html(d.recent.length ? `<div style="overflow-x:auto"><table class="ipo-table" style="width:100%">
+            <thead><tr><th>股票</th><th>名称</th><th>申购代码</th><th>申购日</th><th>上市日</th><th>发行价(元)</th><th>发行市盈率</th><th>中签率(%)</th><th>冻结资金(万)</th><th>状态</th></tr></thead>
+            <tbody>${d.recent.map(r => {
+                const link = r.listed
+                    ? `<tr style="cursor:pointer" onclick="window.open('/stock_kline/${r.ts_code}')" onmouseover="this.style.background='#f5f9ff'" onmouseout="this.style.background=''">`
+                    : '<tr>';
+                return `${link}
+                <td><b>${r.ts_code}</b></td>
+                <td>${txt(r.name)}</td>
+                <td>${txt(r.sub_code)}</td>
+                <td>${txt(r.issue_date)}</td>
+                <td>${r.listed ? r.ipo_date : '--'}</td>
+                <td>${num(r.price, 2)}</td>
+                <td>${num(r.pe, 1)}</td>
+                <td>${num(r.ballot, 4)}</td>
+                <td>${num(r.funds, 0)}</td>
+                <td>${r.listed ? tag('已上市') : tag(r.status)}</td>
+            </tr>`;
+            }).join('')}</tbody></table></div>`
+            : '<div class="empty-tip">近 30 天暂无已申购新股</div>');
+    }).fail(function() {
+        $('#upcomingTable').html('<div class="tip">加载失败，请刷新重试</div>');
+        $('#recentTable').html('<div class="tip">加载失败，请刷新重试</div>');
+    });
+}
+$(function() { loadIpo(); });
+</script>
+{% endblock %}

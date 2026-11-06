@@ -209,3 +209,15 @@ input:focus, select:focus { border-color: #4fc3f7; }
     transition: background .15s;
 }
 .hold-table .sell-link:hover { background: #ffebee; }
+
+/* ---------- 打新股页 ---------- */
+.ipo-table { font-variant-numeric: tabular-nums; }
+.ipo-table th { padding: 8px 10px; white-space: nowrap; }
+.ipo-table td { padding: 9px 10px; white-space: nowrap; }
+.ipo-today-row td { background: #fff8e1; }
+.ipo-today-row:hover td { background: #fff3cd; }
+.ipo-tag { display: inline-block; padding: 2px 9px; font-size: 13px; border-radius: 10px; white-space: nowrap; }
+.ipo-tag.today { background: #ffebee; color: #e53935; font-weight: bold; }
+.ipo-tag.pending { background: #e3f2fd; color: #1e88e5; }
+.ipo-tag.waiting { background: #eceff1; color: #546e7a; }
+.ipo-tag.listed { background: #e8f5e9; color: #2e7d32; }

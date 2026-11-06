@@ -60,6 +60,13 @@ def earnings():
     return render_template("earnings.html")
 
 
+@page_bp.route("/ipo")
+@login_required
+def ipo():
+    """打新股页：即将申购/申购中 + 近期已上市"""
+    return render_template("ipo.html")
+
+
 @page_bp.route("/hk")
 @login_required
 def hk():
