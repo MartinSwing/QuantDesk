@@ -37,8 +37,8 @@ function tag(s) {
 }
 const num = (v, d) => v == null ? '--' : Number(v).toFixed(d);
 const txt = v => (v == null || v === '') ? '--' : v;
-// 上市日：仅当 listed（ipo_date 晚于申购日，即真实上市日）时展示，否则显示 --
-const listDate = r => r.listed ? `<a href="/stock_kline/${r.ts_code}" class="ipo-link">${r.ipo_date}</a>` : '--';
+// 上市日：仅当 listed（已有权威上市日 list_date）时展示，已上市可点击跳转个股详情
+const listDate = r => r.listed ? `<a href="/stock_kline/${r.ts_code}" class="ipo-link">${r.list_date}</a>` : '--';
 
 function loadIpo() {
     $.getJSON('/api/market/ipo').done(function(res) {
