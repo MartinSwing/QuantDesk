@@ -86,9 +86,12 @@
                     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center" id="valBar">
                         <span id="valBtns" style="display:flex;gap:8px;flex-wrap:wrap"></span>
                         <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-                            <span style="color:#90a4ae;font-size:14px">选择日期</span>
-                            <input type="date" id="valDate" onchange="selectValDate()" style="width:auto">
-                            <button class="btn btn-sm btn-gray" id="valDateClear" onclick="clearValDate()">清除</button>
+                            <span style="color:#90a4ae;font-size:14px">日期范围</span>
+                            <input type="date" id="valDateStart" style="width:auto">
+                            <span style="color:#90a4ae">至</span>
+                            <input type="date" id="valDateEnd" style="width:auto">
+                            <button class="btn btn-sm btn-primary" id="valApplyBtn" onclick="applyValRange()">应用</button>
+                            <button class="btn btn-sm btn-gray" id="valDateClear" onclick="clearValRange()">清除</button>
                         </span>
                     </div>
                     <div id="valChart" style="height:320px"></div>
@@ -553,7 +556,8 @@ function renderMfChart() {
 }
 
 /* ================= 价值投资指标 ================= */
-let valData = null, valChart = null, valKey = 'pe', valSelDate = null;
+let valData = null, valChart = null, valKey = 'pe';
+let valRange = {start: null, end: null};   // 当前应用的日期范围
 const VAL_INFO = {
     pe: {label: 'PE（市盈率TTM）', unit: '倍',
          desc: '<b>含义</b>：股价 ÷ 每股收益（滚动四季），衡量按当前盈利水平多少年"回本"，是最常用的估值标尺。<b>判断</b>：低于历史 30% 分位通常视为相对低估，高于 70% 分位相对高估；注意周期股在盈利顶部 PE 反而最低（"低 PE 陷阱"），需结合行业景气度判断。'},
@@ -566,15 +570,22 @@ const VAL_INFO = {
 };
 
 function loadValuation() {
-    $.getJSON('/api/market/valuation', {code: STOCK_CODE}).done(function(res) {
+    const params = {code: STOCK_CODE};
+    if (valRange.start) params.start = valRange.start;
+    if (valRange.end) params.end = valRange.end;
+    $.getJSON('/api/market/valuation', params).done(function(res) {
         if (res.code !== 0) {
             $('#valBody').html('<div class="tip">' + (res.msg || '暂无估值数据') + '</div>');
             return;
         }
         valData = res.data;
-        // 日期选择器范围 = 数据首末交易日
+        // 日期选择器范围 = 数据首末交易日；默认展示完整区间
         if (valData.dates && valData.dates.length) {
-            $('#valDate').attr('min', valData.dates[0]).attr('max', valData.dates[valData.dates.length - 1]);
+            const first = valData.dates[0], last = valData.dates[valData.dates.length - 1];
+            $('#valDateStart').attr('min', first).attr('max', last);
+            $('#valDateEnd').attr('min', first).attr('max', last);
+            if (!valRange.start) $('#valDateStart').val(first);
+            if (!valRange.end) $('#valDateEnd').val(last);
         }
         renderValBtns();
         renderValChart();
@@ -591,9 +602,26 @@ function renderValBtns() {
 
 function switchVal(k) { valKey = k; renderValBtns(); renderValChart(); }
 
-/* 选中日期 → 重绘标注；清除 → 恢复默认 */
-function selectValDate() { valSelDate = $('#valDate').val(); renderValChart(); }
-function clearValDate() { valSelDate = null; $('#valDate').val(''); renderValChart(); }
+/* 应用日期范围：重新按区间取数，图表实时更新 */
+function applyValRange() {
+    const s = $('#valDateStart').val(), e = $('#valDateEnd').val();
+    if (!s && !e) return;
+    valRange = {start: s || null, end: e || null};
+    // 起 > 止 时自动对调
+    if (valRange.start && valRange.end && valRange.start > valRange.end) {
+        valRange = {start: valRange.end, end: valRange.start};
+        $('#valDateStart').val(valRange.start);
+        $('#valDateEnd').val(valRange.end);
+    }
+    loadValuation();
+}
+
+/* 清除范围：恢复默认（近 2 年完整数据） */
+function clearValRange() {
+    valRange = {start: null, end: null};
+    $('#valDateStart').val(''); $('#valDateEnd').val('');
+    loadValuation();
+}
 
 /* 精确匹配日期索引；无则向前取最近交易日 */
 function findValIdx(d) {
@@ -621,56 +649,33 @@ function renderValChart() {
         evalColor = pct <= 30 ? '#2e7d32' : pct >= 70 ? '#e53935' : '#f9a825';
     }
 
-    // 选中日期的数据点标注（markPoint）
-    let markPoint = null, selDate = null, selVal = null;
-    if (valSelDate) {
-        const idx = findValIdx(valSelDate);
-        if (idx >= 0 && vals[idx] != null) {
-            selDate = valData.dates[idx];
-            selVal = vals[idx];
-            markPoint = {
-                symbol: 'pin', symbolSize: 46,
-                itemStyle: {color: '#e53935'},
-                label: {formatter: '{c}', position: 'top', fontWeight: 'bold'},
-                data: [{coord: [idx, selVal], value: selVal}],
-            };
-        }
-    }
-
     valChart = valChart || echarts.init($('#valChart')[0]);
     valChart.setOption({
         tooltip: {trigger: 'axis'},
         grid: {left: 60, right: 30, top: 40, bottom: 40},
         xAxis: {type: 'category', data: valData.dates},
         yAxis: {type: 'value', scale: true, name: info.unit},
-        dataZoom: [{type: 'inside'}],
+        dataZoom: [{type: 'inside'}, {type: 'slider', height: 16, bottom: 4}],
         series: [{
             name: info.label, type: 'line', data: vals, showSymbol: false,
             lineStyle: {width: 2, color: '#1e88e5'}, itemStyle: {color: '#1e88e5'},
             areaStyle: {opacity: 0.08},
-            markPoint: markPoint,
             markLine: mean ? {silent: true, symbol: 'none', lineStyle: {type: 'dashed', color: '#f9a825'},
                 label: {formatter: '均值 ' + mean.toFixed(1)}, data: [{yAxis: +mean.toFixed(2)}]} : null,
         }],
     }, true);
 
-    // 所选日期四指标一览
-    let selRow = '';
-    if (selDate != null) {
-        const idx = findValIdx(selDate);
-        const s = valData.series;
-        const fmt = (k, d) => (idx >= 0 && s[k][idx] != null ? s[k][idx].toFixed(d) : '--');
-        selRow = `<div style="margin-bottom:6px">📅 <b>${selDate}</b> 当日：PE(TTM) <b>${fmt('pe', 1)}</b> 倍
-            ｜ PB <b>${fmt('pb', 2)}</b> 倍
-            ｜ 股息率 <b>${fmt('dv_ratio', 2)}</b>%
-            ｜ 总市值 <b>${fmt('total_mv', 0)}</b> 亿元</div>`;
-    }
+    // 区间说明
+    const rangeText = valData.dates && valData.dates.length
+        ? `${valData.dates[0]} ~ ${valData.dates[valData.dates.length - 1]}（${valData.dates.length} 个交易日）`
+        : '--';
 
     $('#valDesc').html(`
-        ${selRow}
+        <div style="margin-bottom:6px">📅 区间 <b>${rangeText}</b></div>
         <div style="margin-bottom:6px">当前值 <b style="font-size:16px;color:#1e88e5">${cur == null ? '--' : cur.toLocaleString('zh-CN')}</b> ${info.unit}
-            ｜ 处于近 2 年 <b style="color:${evalColor}">${pct == null ? '--' : pct + '%'} 分位（${evalTag}）</b>
-            ｜ 历史均值 ${mean == null ? '--' : mean.toFixed(1)} ${info.unit}</div>
+            ｜ 处于所选区间 <b style="color:${evalColor}">${pct == null ? '--' : pct + '%'} 分位（${evalTag}）</b>
+            ｜ 区间均值 ${mean == null ? '--' : mean.toFixed(1)} ${info.unit}</div>
+        <div style="margin-bottom:6px;color:#78909c">提示：在「日期范围」中选择起止日期后点「应用」可按区间查看走势；起止设为同一天即可查看该日 PE/PB/股息率/总市值。</div>
         <div>${info.desc}</div>`);
 }
 </script>

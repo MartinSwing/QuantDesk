@@ -47,12 +47,17 @@ def regime():
 @market_bp.route("/valuation")
 @login_required
 def valuation():
-    """价值投资指标历史：PE(TTM)/PB/股息率/总市值 + 当前值与历史分位"""
+    """价值投资指标历史：PE(TTM)/PB/股息率/总市值 + 当前值与历史分位
+
+    支持自定义日期范围：?start=2020-01-01&end=2026-11-07
+    """
     code = (request.args.get("code") or "").strip().upper()
     if not code:
         return fail("请传入股票代码")
     years = parse_int(request.args.get("years", 2), "years", 1, 5, 2)
-    result = valuation_history(code, years)
+    start = (request.args.get("start") or "").strip() or None
+    end = (request.args.get("end") or "").strip() or None
+    result = valuation_history(code, years, start_date=start, end_date=end)
     if not result:
         return fail("暂无估值数据（次新股或数据暂不可用）")
     return ok(result)

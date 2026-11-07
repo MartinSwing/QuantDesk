@@ -27,11 +27,36 @@ def _pct_rank(vals: list, cur) -> float:
     return round(sum(1 for v in clean if v <= cur) / len(clean) * 100, 1)
 
 
-def get_history(code: str, years: int = 2) -> dict:
-    """返回 {dates, series:{pe,pb,dv_ratio,total_mv}, current, percentile}"""
+def _parse_date(s: str):
+    """解析 YYYY-MM-DD / YYYYMMDD 为 datetime，非法返回 None"""
+    if not s:
+        return None
+    s = str(s).strip().replace("-", "").replace("/", "")
+    if len(s) != 8 or not s.isdigit():
+        return None
+    try:
+        return datetime.strptime(s, "%Y%m%d")
+    except ValueError:
+        return None
+
+
+def get_history(code: str, years: int = 2, start_date: str = None,
+                end_date: str = None) -> dict:
+    """返回 {dates, series:{pe,pb,dv_ratio,total_mv}, current, percentile}
+
+    - 未传 start_date/end_date 时按 years 取近 N 年（向后兼容）
+    - 传入 start_date/end_date 时按自定义区间取数（用户自定义日期范围）
+    """
     def _calc():
-        end = datetime.now()
-        start = end - timedelta(days=int(365 * years))
+        s = _parse_date(start_date)
+        e = _parse_date(end_date)
+        if s and e:
+            if s > e:
+                s, e = e, s
+            start, end = s, e
+        else:
+            end = e or datetime.now()
+            start = s or (end - timedelta(days=int(365 * years)))
         try:
             df = ts_client.call(
                 "daily_basic", ts_code=code,
@@ -69,4 +94,4 @@ def get_history(code: str, years: int = 2) -> dict:
                 "current": current, "percentile": percentile,
                 "count": len(dates)}
 
-    return cached(("valuation", code, years), _TTL, _calc)
+    return cached(("valuation", code, years, start_date, end_date), _TTL, _calc)
