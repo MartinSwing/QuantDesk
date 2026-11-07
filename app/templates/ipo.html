@@ -4,14 +4,26 @@
 <div class="container">
     <div class="page-title">打新股 · 新股申购</div>
 
-    <div class="card" style="margin-bottom:14px">
-        <h3>🎯 即将申购 / 申购中 <span class="tip" id="ipoUpdTime" style="display:inline"></span></h3>
-        <div class="tip">按申购日期排序，红色为今日可申购；申购上限即顶格申购所需数量（万股）</div>
+    <div class="card ipo-card">
+        <div class="ipo-card-head">
+            <h3>🎯 即将申购 / 申购中</h3>
+            <span class="tip" id="ipoUpdTime"></span>
+        </div>
+        <div class="ipo-tip-row">
+            <span class="ipo-dot today"></span>今日可申购
+            <span class="ipo-dot pending"></span>待申购
+            <span class="ipo-dot waiting"></span>待上市
+            <span class="ipo-dot listed"></span>已上市
+            <span class="ipo-muted">· 按申购日期排序，申购上限即顶格申购所需数量（万股）</span>
+        </div>
         <div id="upcomingTable"><div class="loading">加载中...</div></div>
     </div>
 
-    <div class="card">
-        <h3>📈 近期申购回顾 <span class="tip">近 30 天已申购新股，已上市的点击行查看个股K线</span></h3>
+    <div class="card ipo-card">
+        <div class="ipo-card-head">
+            <h3>📈 近期申购回顾</h3>
+            <span class="tip">近 30 天已申购新股，已上市的可点击行查看个股 K 线</span>
+        </div>
         <div id="recentTable"><div class="loading">加载中...</div></div>
     </div>
 </div>
@@ -25,6 +37,8 @@ function tag(s) {
 }
 const num = (v, d) => v == null ? '--' : Number(v).toFixed(d);
 const txt = v => (v == null || v === '') ? '--' : v;
+// 上市日：仅当 listed（ipo_date 晚于申购日，即真实上市日）时展示，否则显示 --
+const listDate = r => r.listed ? `<a href="/stock_kline/${r.ts_code}" class="ipo-link">${r.ipo_date}</a>` : '--';
 
 function loadIpo() {
     $.getJSON('/api/market/ipo').done(function(res) {
@@ -34,41 +48,65 @@ function loadIpo() {
             return;
         }
         const d = res.data;
-        $('#ipoUpdTime').text(`（更新时间 ${d.update_time}）`);
+        $('#ipoUpdTime').text(`更新时间 ${d.update_time}`);
 
-        $('#upcomingTable').html(d.upcoming.length ? `<div style="overflow-x:auto"><table class="ipo-table" style="width:100%">
-            <thead><tr><th>新股</th><th>申购代码</th><th>申购日</th><th>上市日</th><th>发行价(元)</th><th>发行市盈率</th><th>发行总量(万股)</th><th>网上发行量(万股)</th><th>申购上限(万股)</th><th>状态</th></tr></thead>
+        // ===== 即将申购 / 申购中 =====
+        $('#upcomingTable').html(d.upcoming.length ? `<div class="ipo-scroll"><table class="ipo-table">
+            <thead><tr>
+                <th class="ipo-th-left">新股</th>
+                <th>申购代码</th>
+                <th class="ipo-th-date">申购日</th>
+                <th class="ipo-th-date">上市日</th>
+                <th class="ipo-th-num">发行价(元)</th>
+                <th class="ipo-th-num">发行市盈率</th>
+                <th class="ipo-th-num">发行总量(万股)</th>
+                <th class="ipo-th-num">网上发行量(万股)</th>
+                <th class="ipo-th-num">申购上限(万股)</th>
+                <th class="ipo-th-center">状态</th>
+            </tr></thead>
             <tbody>${d.upcoming.map(r => `<tr class="${r.status === '今日申购' ? 'ipo-today-row' : ''}">
-                <td><b>${txt(r.name)}</b></td>
-                <td>${txt(r.sub_code)}</td>
-                <td>${txt(r.issue_date)}</td>
-                <td>${r.ipo_date ? `<a href="/stock_kline/${r.ts_code}" style="color:#1e88e5;text-decoration:none">${r.ipo_date}</a>` : '--'}</td>
-                <td>${num(r.price, 2)}</td>
-                <td>${num(r.pe, 1)}</td>
-                <td>${num(r.amount, 2)}</td>
-                <td>${num(r.market_amount, 2)}</td>
-                <td>${num(r.limit_amount, 2)}</td>
-                <td>${tag(r.status)}</td>
+                <td class="ipo-name">${txt(r.name)}</td>
+                <td class="ipo-code">${txt(r.sub_code)}</td>
+                <td class="ipo-num">${txt(r.issue_date)}</td>
+                <td class="ipo-num">${listDate(r)}</td>
+                <td class="ipo-num">${num(r.price, 2)}</td>
+                <td class="ipo-num">${num(r.pe, 1)}</td>
+                <td class="ipo-num">${num(r.amount, 2)}</td>
+                <td class="ipo-num">${num(r.market_amount, 2)}</td>
+                <td class="ipo-num">${num(r.limit_amount, 2)}</td>
+                <td class="ipo-th-center">${r.listed ? tag('已上市') : tag(r.status)}</td>
             </tr>`).join('')}</tbody></table></div>`
             : '<div class="empty-tip">近期暂无新股申购安排</div>');
 
-        $('#recentTable').html(d.recent.length ? `<div style="overflow-x:auto"><table class="ipo-table" style="width:100%">
-            <thead><tr><th>股票</th><th>名称</th><th>申购代码</th><th>申购日</th><th>上市日</th><th>发行价(元)</th><th>发行市盈率</th><th>中签率(%)</th><th>冻结资金(万)</th><th>状态</th></tr></thead>
+        // ===== 近期申购回顾 =====
+        $('#recentTable').html(d.recent.length ? `<div class="ipo-scroll"><table class="ipo-table">
+            <thead><tr>
+                <th class="ipo-th-left">股票</th>
+                <th>名称</th>
+                <th>申购代码</th>
+                <th class="ipo-th-date">申购日</th>
+                <th class="ipo-th-date">上市日</th>
+                <th class="ipo-th-num">发行价(元)</th>
+                <th class="ipo-th-num">发行市盈率</th>
+                <th class="ipo-th-num">中签率(%)</th>
+                <th class="ipo-th-num">冻结资金(万)</th>
+                <th class="ipo-th-center">状态</th>
+            </tr></thead>
             <tbody>${d.recent.map(r => {
-                const link = r.listed
-                    ? `<tr style="cursor:pointer" onclick="window.open('/stock_kline/${r.ts_code}')" onmouseover="this.style.background='#f5f9ff'" onmouseout="this.style.background=''">`
+                const open = r.listed
+                    ? `<tr class="ipo-clickable" onclick="window.open('/stock_kline/${r.ts_code}')">`
                     : '<tr>';
-                return `${link}
-                <td><b>${r.ts_code}</b></td>
+                return `${open}
+                <td class="ipo-name">${txt(r.ts_code)}</td>
                 <td>${txt(r.name)}</td>
-                <td>${txt(r.sub_code)}</td>
-                <td>${txt(r.issue_date)}</td>
-                <td>${r.listed ? r.ipo_date : '--'}</td>
-                <td>${num(r.price, 2)}</td>
-                <td>${num(r.pe, 1)}</td>
-                <td>${num(r.ballot, 4)}</td>
-                <td>${num(r.funds, 0)}</td>
-                <td>${r.listed ? tag('已上市') : tag(r.status)}</td>
+                <td class="ipo-code">${txt(r.sub_code)}</td>
+                <td class="ipo-num">${txt(r.issue_date)}</td>
+                <td class="ipo-num">${listDate(r)}</td>
+                <td class="ipo-num">${num(r.price, 2)}</td>
+                <td class="ipo-num">${num(r.pe, 1)}</td>
+                <td class="ipo-num">${num(r.ballot, 4)}</td>
+                <td class="ipo-num">${num(r.funds, 0)}</td>
+                <td class="ipo-th-center">${r.listed ? tag('已上市') : tag(r.status)}</td>
             </tr>`;
             }).join('')}</tbody></table></div>`
             : '<div class="empty-tip">近 30 天暂无已申购新股</div>');

@@ -211,12 +211,48 @@ input:focus, select:focus { border-color: #4fc3f7; }
 .hold-table .sell-link:hover { background: #ffebee; }
 
 /* ---------- 打新股页 ---------- */
-.ipo-table { font-variant-numeric: tabular-nums; }
-.ipo-table th { padding: 8px 10px; white-space: nowrap; }
-.ipo-table td { padding: 9px 10px; white-space: nowrap; }
+.ipo-card { padding: 18px 20px; }
+.ipo-card-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.ipo-card-head h3 { margin: 0; }
+.ipo-card-head .tip { font-size: 12px; color: #90a4ae; }
+.ipo-tip-row {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    font-size: 13px; color: #546e7a; margin-bottom: 14px;
+    padding: 9px 12px; background: #f8fafc; border: 1px solid #eef1f5; border-radius: 8px;
+}
+.ipo-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 3px; }
+.ipo-dot.today { background: #e53935; }
+.ipo-dot.pending { background: #1e88e5; }
+.ipo-dot.waiting { background: #90a4ae; }
+.ipo-dot.listed { background: #2e7d32; }
+.ipo-muted { color: #90a4ae; margin-left: auto; }
+
+.ipo-scroll { overflow-x: auto; }
+.ipo-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+.ipo-table thead th {
+    padding: 10px 12px; white-space: nowrap; text-align: left;
+    background: #f5f7fa; color: #546e7a; font-weight: 600;
+    border-bottom: 2px solid #e3e8ee; position: sticky; top: 0;
+}
+.ipo-table tbody td {
+    padding: 11px 12px; white-space: nowrap; border-bottom: 1px solid #f0f2f5;
+    color: #37474f;
+}
+.ipo-table tbody tr:hover td { background: #f7faff; }
+.ipo-th-left { text-align: left !important; }
+.ipo-th-date { text-align: center !important; }
+.ipo-th-num { text-align: right !important; }
+.ipo-th-center { text-align: center !important; }
+.ipo-name { font-weight: 600; color: #1e293b; }
+.ipo-code { color: #546e7a; font-variant-numeric: tabular-nums; }
+.ipo-num { text-align: right; font-variant-numeric: tabular-nums; }
+.ipo-link { color: #1e88e5; text-decoration: none; font-weight: 500; }
+.ipo-link:hover { text-decoration: underline; }
+.ipo-clickable { cursor: pointer; }
 .ipo-today-row td { background: #fff8e1; }
-.ipo-today-row:hover td { background: #fff3cd; }
-.ipo-tag { display: inline-block; padding: 2px 9px; font-size: 13px; border-radius: 10px; white-space: nowrap; }
+.ipo-today-row:hover td { background: #fff3cd !important; }
+
+.ipo-tag { display: inline-block; padding: 2px 9px; font-size: 12px; border-radius: 10px; white-space: nowrap; font-weight: 500; }
 .ipo-tag.today { background: #ffebee; color: #e53935; font-weight: bold; }
 .ipo-tag.pending { background: #e3f2fd; color: #1e88e5; }
 .ipo-tag.waiting { background: #eceff1; color: #546e7a; }
