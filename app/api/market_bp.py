@@ -54,7 +54,7 @@ def valuation():
     code = (request.args.get("code") or "").strip().upper()
     if not code:
         return fail("请传入股票代码")
-    years = parse_int(request.args.get("years", 2), "years", 1, 5, 2)
+    years = parse_int(request.args.get("years", 10), "years", 1, 10, 10)
     start = (request.args.get("start") or "").strip() or None
     end = (request.args.get("end") or "").strip() or None
     result = valuation_history(code, years, start_date=start, end_date=end)

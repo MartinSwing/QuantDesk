@@ -85,6 +85,13 @@
                 <div id="valBody">
                     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center" id="valBar">
                         <span id="valBtns" style="display:flex;gap:8px;flex-wrap:wrap"></span>
+                        <span id="valRangeBtns" style="display:flex;gap:6px;flex-wrap:wrap">
+                            <button class="btn btn-sm btn-gray" data-y="2" onclick="quickRange(2)">近2年</button>
+                            <button class="btn btn-sm btn-gray" data-y="3" onclick="quickRange(3)">近3年</button>
+                            <button class="btn btn-sm btn-gray" data-y="5" onclick="quickRange(5)">近5年</button>
+                            <button class="btn btn-sm btn-primary" data-y="10" onclick="quickRange(10)">近10年</button>
+                            <button class="btn btn-sm btn-gray" data-y="0" onclick="quickRange(0)">全部</button>
+                        </span>
                         <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                             <span style="color:#90a4ae;font-size:14px">日期范围</span>
                             <input type="date" id="valDateStart" style="width:auto">
@@ -569,8 +576,9 @@ const VAL_INFO = {
          desc: '<b>含义</b>：股价 × 总股本，反映公司整体规模与市场定价。<b>判断</b>：市值越大通常波动越平缓、流动性越好；观察市值长期扩张/收缩趋势，可辅助判断市场对公司成长性或衰退预期的变化。'},
 };
 
-function loadValuation() {
+function loadValuation(years) {
     const params = {code: STOCK_CODE};
+    if (years) params.years = years;
     if (valRange.start) params.start = valRange.start;
     if (valRange.end) params.end = valRange.end;
     $.getJSON('/api/market/valuation', params).done(function(res) {
@@ -616,10 +624,31 @@ function applyValRange() {
     loadValuation();
 }
 
-/* 清除范围：恢复默认（近 2 年完整数据） */
-function clearValRange() {
+/* 快捷年份区间：2/3/5/10 年 / 全部（不传 years 则后端默认拉全 10 年） */
+let valQuickYears = 10;   // 当前快捷年份选中（10 = 默认全量）
+function quickRange(years) {
+    valQuickYears = years;
     valRange = {start: null, end: null};
     $('#valDateStart').val(''); $('#valDateEnd').val('');
+    highlightRangeBtns();
+    loadValuation(years || undefined);   // years=0 → 不传，走后端默认（10年全量）
+}
+
+function highlightRangeBtns() {
+    $('#valRangeBtns .btn').each(function() {
+        const y = parseInt($(this).attr('data-y'), 10);
+        const active = (y === valQuickYears);
+        $(this).removeClass('btn-gray').toggleClass('btn-primary', active);
+        if (!active) $(this).addClass('btn-gray');
+    });
+}
+
+/* 清除范围：恢复默认（近 10 年完整数据） */
+function clearValRange() {
+    valQuickYears = 10;
+    valRange = {start: null, end: null};
+    $('#valDateStart').val(''); $('#valDateEnd').val('');
+    highlightRangeBtns();
     loadValuation();
 }
 
