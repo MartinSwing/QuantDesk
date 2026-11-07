@@ -14,13 +14,13 @@
     <span class="brand">📈 QuantDesk</span>
     <a href="/">首页</a>
     <a href="/market">行情中心</a>
+    <a href="/hk">港股</a>
     <a href="/heatmap">热力图</a>
     <a href="/hot">涨停复盘</a>
     <a href="/screener">选股</a>
     <a href="/backtest">回测</a>
     <a href="/earnings">财报</a>
     <a href="/ipo">打新股</a>
-    <a href="/hk">港股</a>
     <a href="/favorites">自选股</a>
     <a href="/my_asset">我的资产</a>
     <a href="/equity">收益曲线</a>
@@ -44,5 +44,25 @@
 {% endwith %}
 
 {% block content %}{% endblock %}
+
+<script>
+// 导航栏当前页高亮：按路径匹配，排序调整后指示标自动跟随对应项
+(function () {
+    var path = location.pathname;
+    var links = document.querySelectorAll('.navbar > a');
+    var best = null;
+    links.forEach(function (a) {
+        var href = a.getAttribute('href') || '';
+        if (href === '/' ) {
+            if (path === '/') best = a;
+            return;
+        }
+        if (href !== '' && (path === href || path.indexOf(href) === 0)) {
+            if (!best || href.length > (best.getAttribute('href') || '').length) best = a;
+        }
+    });
+    if (best) best.classList.add('active');
+})();
+</script>
 </body>
 </html>
