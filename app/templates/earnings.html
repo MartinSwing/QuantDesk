@@ -24,18 +24,19 @@ function loadEarnings() {
         $('#expPeriod').text(`（报告期 ${d.period.slice(0,4)}-${d.period.slice(4,6)}-${d.period.slice(6,8)}）`);
 
         const yoy = v => v == null ? '--' : `<span class="${v >= 0 ? 'rise' : 'fall'}">${v >= 0 ? '+' : ''}${v.toFixed(2)}%</span>`;
+        const cell = r => `<td><div style="font-weight:600">${r.name || r.ts_code}</div><div class="tip" style="font-size:12px">${r.ts_code}</div></td>`;
         $('#expTable').html(d.expresses.length ? `<div style="overflow-x:auto"><table class="styled-table" style="width:100%">
             <thead><tr><th>股票</th><th>公告日</th><th>营业收入(亿)</th><th>营收同比</th><th>净利润(亿)</th><th>利润同比</th><th>EPS</th></tr></thead>
             <tbody>${d.expresses.map(r => `<tr style="cursor:pointer" onclick="window.open('/stock_kline/${r.ts_code}')"
                 onmouseover="this.style.background='#f5f9ff'" onmouseout="this.style.background=''">
-                <td><b>${r.ts_code}</b></td><td>${r.ann_date}</td>
+                ${cell(r)}<td>${r.ann_date}</td>
                 <td>${r.revenue ?? '--'}</td><td>${yoy(r.revenue_yoy)}</td>
                 <td>${r.net_profit ?? '--'}</td><td>${yoy(r.net_profit_yoy)}</td><td>${r.eps ?? '--'}</td></tr>`).join('')}</tbody></table></div>`
             : '<div class="empty-tip">暂无业绩快报数据</div>');
 
         $('#discTable').html(d.disclosures.length ? `<div style="overflow-x:auto"><table class="styled-table" style="width:100%">
             <thead><tr><th>股票</th><th>预约披露日</th><th>报告期截止</th></tr></thead>
-            <tbody>${d.disclosures.map(r => `<tr><td><b>${r.ts_code}</b></td><td>${r.ann_date}</td><td>${r.end_date}</td></tr>`).join('')}</tbody></table></div>`
+            <tbody>${d.disclosures.map(r => `<tr><td>${cell(r)}</td><td>${r.ann_date}</td><td>${r.end_date}</td></tr>`).join('')}</tbody></table></div>`
             : '<div class="empty-tip">近期暂无预约披露安排</div>');
     }).fail(function() { $('#expTable').html('<div class="tip">加载失败，请刷新重试</div>'); });
 }
