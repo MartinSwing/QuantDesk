@@ -57,11 +57,57 @@ def _normalize_hk(code: str) -> str:
     return s.zfill(5) if s.isdigit() and 1 <= len(s) <= 5 else ""
 
 
+# 东财港股全量正股列表（含现价/涨跌幅/市值/PE/PB）
+# 字段：f2 现价 f3 涨跌幅 f12 代码 f14 名称 f20 总市值(元) f9 市盈率(动) f23 市净率(PB)
+_EM_HK_LIST_URL = "https://push2.eastmoney.com/api/qt/clist/get"
+
+
+def _em_hk_list() -> list:
+    """东财港股全量正股列表（分页拉取约 2620 只），含市值/PE/PB"""
+    rows = []
+    try:
+        pn = 1
+        while True:
+            resp = http_get(_EM_HK_LIST_URL, params={
+                "pn": pn, "pz": 100, "po": 1, "np": 1, "fltt": 2, "invt": 2,
+                "fid": "f3", "fs": "m:128+t:3",
+                "fields": "f12,f14,f2,f3,f9,f20,f23",
+            }, headers={"Referer": "https://quote.eastmoney.com/"}, timeout=20)
+            data = (resp.json() or {}).get("data") or {}
+            diff = data.get("diff") or []
+            if not diff:
+                break
+            for r in diff:
+                code = str(r.get("f12") or "")
+                if not code or code.startswith("8"):  # 剔除人民币柜台（8xxxx）
+                    continue
+                price = _f(r.get("f2"))
+                mcap = _f(r.get("f20"))           # 总市值（元）
+                rows.append({
+                    "code": code,
+                    "name": str(r.get("f14") or "").strip() or code,
+                    "price": price,
+                    "pct": _f(r.get("f3")),
+                    "market_cap": round(mcap / 1e8, 2) if mcap is not None else None,  # 亿港元
+                    "pe": _f(r.get("f9")),        # 市盈率(动)，负值=亏损
+                    "pb": _f(r.get("f23")),       # 市净率
+                })
+            total = int(data.get("total") or 0)
+            if pn * 100 >= total or len(diff) < 100:
+                break
+            pn += 1
+    except Exception as e:
+        logger.warning("东财港股全量列表拉取失败: %s", e)
+        return rows
+    rows.sort(key=lambda x: x["pct"] if x["pct"] is not None else -999, reverse=True)
+    return rows
+
+
 def get_hk_list(blocking: bool = True) -> list:
-    """港股实时行情列表（代码/名称/现价/涨跌幅/开高低/昨收）
+    """港股实时行情列表（代码/名称/现价/涨跌幅/市值/PE/PB）
 
     blocking=False（自选列表批量场景）：缓存未命中时直接返回空，
-    不触发 akshare 全市场慢请求，避免阻塞列表接口。
+    不触发慢请求，避免阻塞列表接口。
     """
     key = ("hk_list",)
     if not blocking:
@@ -70,36 +116,7 @@ def get_hk_list(blocking: bool = True) -> list:
             return hit["data"]
         return []
 
-    def _calc():
-        try:
-            df = ak_call(ak.stock_hk_spot)
-        except Exception as e:
-            logger.warning("港股行情拉取失败: %s", e)
-            return []
-        if df is None or df.empty:
-            return []
-        rows = []
-        for _, r in df.iterrows():
-            code = _normalize_hk(r.get("symbol", ""))
-            if not code:
-                continue
-            price = _f(r.get("lasttrade"))
-            prev = _f(r.get("prevclose"))
-            pct = round((price / prev - 1) * 100, 2) if price and prev else None
-            rows.append({
-                "code": code,
-                "name": str(r.get("name", "")).strip(),
-                "price": price,
-                "pct": pct,
-                "prev_close": prev,
-                "open": _f(r.get("open")),
-                "high": _f(r.get("high")),
-                "low": _f(r.get("low")),
-            })
-        rows.sort(key=lambda x: x["pct"] if x["pct"] is not None else -999, reverse=True)
-        return rows
-
-    return cached(key, _TTL, _calc, neg_ttl=_NEG_TTL)
+    return cached(key, _TTL, _em_hk_list, neg_ttl=_NEG_TTL)
 
 
 def _spot_row(sym: str, blocking: bool = True) -> dict:

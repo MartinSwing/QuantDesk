@@ -15,6 +15,7 @@ import logging
 import re
 
 from app.datasources.web_client import http_get
+from app.services.hk_service import get_hk_list
 from app.utils.cache import cached
 
 logger = logging.getLogger(__name__)
@@ -136,9 +137,10 @@ def _fetch_cons_json(code: str) -> list:
 
 
 def get_hk_index_cons(code: str) -> dict:
-    """单指数成分股 {code,name,total,constituents:[{code,name}],full:bool}
+    """单指数成分股 {code,name,total,constituents:[{code,name,price,pct,market_cap,pe,pb}],full:bool}
 
     HSI 返回完整 88 只（官方）；HSTECH/HSCEI 返回官网公开 Top 10（full=False）。
+    每只成分股通过港股行情列表（东财全量，含市值/PE/PB）补全实时行情与估值字段。
     """
     code = (code or "").strip().upper()
     if code not in HK_INDEXES:
@@ -147,12 +149,39 @@ def get_hk_index_cons(code: str) -> dict:
     def _calc():
         if code == "HSI":
             cons = _fetch_cons_json("hsi")
-            if cons:
-                return {"code": code, "name": HK_INDEXES[code],
-                        "total": len(cons), "constituents": cons, "full": True}
-        # 恒生科技 / 国企：官网公开 Top 10 兜底
-        top = _HSTECH_TOP10 if code == "HSTECH" else _HSCEI_TOP10
-        return {"code": code, "name": HK_INDEXES[code],
-                "total": len(top), "constituents": top, "full": False}
+            if not cons:
+                cons = _HSTECH_TOP10   # 兜底：避免接口异常时为空
+            full = True
+        else:
+            cons = _HSTECH_TOP10 if code == "HSTECH" else _HSCEI_TOP10
+            full = False
 
-    return cached(("hk_index_cons", code), _CONS_TTL, _calc)
+        # 用港股行情列表补全市值/PE/PB（强制拉取，确保成分股有完整估值字段）
+        quote_map = {}
+        for r in get_hk_list() or []:
+            quote_map[r["code"]] = r
+        enriched = []
+        for c in cons:
+            sym = _normalize(c["code"])
+            q = quote_map.get(sym, {})
+            enriched.append({
+                "code": sym or c["code"],
+                "name": q.get("name") or c["name"],   # 优先港股列表里的中文名
+                "price": q.get("price"),
+                "pct": q.get("pct"),
+                "market_cap": q.get("market_cap"),
+                "pe": q.get("pe"),
+                "pb": q.get("pb"),
+            })
+        enriched.sort(key=lambda x: x["pct"] if x["pct"] is not None else -999, reverse=True)
+        return {"code": code, "name": HK_INDEXES[code],
+                "total": len(enriched), "constituents": enriched, "full": full}
+
+    return cached(("hk_index_cons", code), 300, _calc)
+
+
+def _normalize(code: str) -> str:
+    """'1810.HK'/'0700' -> '01810'/'00700'"""
+    s = str(code or "").strip().upper().replace(".HK", "")
+    s = s.lstrip("0") or s
+    return s.zfill(5) if s.isdigit() else s
