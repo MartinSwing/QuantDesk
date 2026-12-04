@@ -72,11 +72,15 @@
                         <option value="rsi">RSI</option>
                         <option value="boll">BOLL（叠加主图）</option>
                     </select>
+                    <label style="display:inline-flex;align-items:center;gap:4px;color:#90a4ae;font-size:15px;cursor:pointer">
+                        <input type="checkbox" id="signalToggle" checked onchange="toggleSignal()"> 信号标注
+                    </label>
                 </div>
                 <div style="display:flex;gap:14px;align-items:stretch">
                     <div id="klineChart" style="height:420px;flex:1;min-width:0"></div>
                     <div id="bidAskPanel" style="width:200px;display:none;font-size:14px"></div>
                 </div>
+                <div id="signalPanel" style="margin-top:10px;display:none"></div>
             </div>
 
             <!-- 价值投资指标 -->
@@ -432,6 +436,7 @@ function loadCompany() {
 
 /* ================= K线（日K + 副图指标切换） ================= */
 let dayData = null;   // 缓存最近一次接口数据，切副图无需重新请求
+let showSignal = true;   // 信号标注开关
 
 /* 时间区间切换：自定义时展示起止日期选择 */
 function onRangeChange() {
@@ -467,6 +472,7 @@ function loadKline() {
         }
         dayData = res.data;
         renderDayChart();
+        renderSignalPanel();
     });
 }
 
@@ -484,9 +490,39 @@ function renderDayChart() {
         ]
     };
     option = IND.apply(option, data, ind, $('#subSelect').val(),
-                       MARKET === 'HK' ? '万股' : '万手');
+                       MARKET === 'HK' ? '万股' : '万手', showSignal ? dayData.signals : null);
     klineChart.setOption(option, true);
     klineChart.resize();
+}
+
+function toggleSignal() {
+    showSignal = $('#signalToggle').is(':checked');
+    renderDayChart();
+    renderSignalPanel();
+}
+
+function renderSignalPanel() {
+    const panel = $('#signalPanel');
+    if (!showSignal || !dayData || !dayData.signals || !dayData.signals.events.length) {
+        panel.hide();
+        return;
+    }
+    const events = dayData.signals.events;
+    const buy = events.filter(e => e.side === 'buy').length;
+    const sell = events.filter(e => e.side === 'sell').length;
+    const chip = (e) => `<span class="${e.side === 'buy' ? 'rise' : 'fall'}" style="font-weight:600">${e.side === 'buy' ? '▲ 买入' : '▼ 卖出'}</span>`;
+    panel.html(`
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+            <b style="font-size:14px">📡 技术信号</b>
+            <span class="tip">区间内买入 ${buy} 次 · 卖出 ${sell} 次（MACD/MA/KDJ 金叉死叉）</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">
+            ${events.slice(0, 12).map(e => `
+                <span style="padding:4px 10px;border-radius:14px;background:#f5f7f9;font-size:12px;display:inline-flex;gap:6px;align-items:center">
+                    <span style="color:#78909c">${e.date}</span>${chip(e)}<span>${e.type}</span>
+                </span>`).join('')}
+        </div>`);
+    panel.show();
 }
 
 function doTrade(side) {

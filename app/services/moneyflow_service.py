@@ -58,7 +58,7 @@ def get_stock_moneyflow(code: str, days: int = 60) -> dict:
 
 
 def get_north_flow(days: int = 60) -> dict:
-    """北向资金逐日净买入：{dates, north, hgt, sgt} 单位万元"""
+    """北向资金逐日净买入：{dates, north, hgt, sgt, south} 单位万元"""
     def _calc():
         end = datetime.now()
         start = end - timedelta(days=days)
@@ -79,6 +79,29 @@ def get_north_flow(days: int = 60) -> dict:
             "north": [round(float(v), 2) for v in df["north_money"]],
             "hgt": [round(float(v), 2) for v in df["hgt"]],
             "sgt": [round(float(v), 2) for v in df["sgt"]],
+            "south": [round(float(v), 2) for v in df["south_money"]],
         }
 
     return cached(("north_flow", days), _TTL, _calc)
+
+
+def get_north_summary(days: int = 60) -> dict:
+    """北向资金汇总：{latest_date, north_today, north_5d, north_cum, hgt_cum, sgt_cum, south_cum}
+    单位亿元，用于北向资金页顶部指标卡片"""
+    d = get_north_flow(days)
+    if not d or not d.get("dates"):
+        return {}
+
+    def _yi(v):
+        return round(v / 10000.0, 2)   # 万元 -> 亿元
+
+    north = d["north"]
+    return {
+        "latest_date": d["dates"][-1],
+        "north_today": _yi(north[-1]),
+        "north_5d": _yi(sum(north[-5:])),
+        "north_cum": _yi(sum(north)),
+        "hgt_cum": _yi(sum(d["hgt"])),
+        "sgt_cum": _yi(sum(d["sgt"])),
+        "south_cum": _yi(sum(d.get("south", []))),
+    }

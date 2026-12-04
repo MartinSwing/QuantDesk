@@ -33,7 +33,7 @@ const IND = (() => {
         };
     }
 
-    function apply(option, kline, indicators, sub, volUnit) {
+    function apply(option, kline, indicators, sub, volUnit, signals) {
         sub = sub || 'amount';
         const hasPane = sub !== 'boll' || !indicators.boll;
         const totalH = MAIN_H + (hasPane ? PANE_H + PANE_GAP : 0) + ZOOM_H;
@@ -47,6 +47,31 @@ const IND = (() => {
         }];
         option.yAxis = (option.yAxis || []).map(y => ({...y, gridIndex: y.gridIndex ?? 0}));
         option.series = option.series || [];
+
+        // ---- 信号标注（买卖点 markPoint 叠加在主图 K 线上） ----
+        if (signals && signals.marks && signals.marks.length) {
+            const buyPts = [], sellPts = [];
+            signals.marks.forEach((m, i) => {
+                if (!m) return;
+                const k = kline[i];
+                if (!k) return;
+                const y = m.signal === 'buy' ? k.low : k.high;   // 买入标在低点下方，卖出标在高点上方
+                (m.signal === 'buy' ? buyPts : sellPts).push({coord: [i, y], value: m.name});
+            });
+            const mp = (color) => ({symbol: 'pin', symbolSize: 40, label: {fontSize: 10, color: '#fff'},
+                itemStyle: {color}});
+            const klineSeries = option.series.find(s => s.type === 'candlestick');
+            if (klineSeries) {
+                klineSeries.markPoint = {
+                    symbol: 'pin', symbolSize: 42,
+                    label: {fontSize: 10, color: '#fff', formatter: '{c}'},
+                    data: [
+                        ...sellPts.map(p => ({...p, name: p.value, itemStyle: {color: '#2e7d32'}})),
+                        ...buyPts.map(p => ({...p, name: p.value, itemStyle: {color: '#e53935'}})),
+                    ],
+                };
+            }
+        }
 
         // ---- BOLL 叠加主图 ----
         if (sub === 'boll' && indicators.boll) {

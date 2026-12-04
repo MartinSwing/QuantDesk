@@ -12,7 +12,7 @@ from app.services.limit_rank_service import LimitRankService
 from app.services.market_hot_service import MarketHotService
 from app.services.market_service import CORE_INDEXES, MarketService
 from app.services.minute_service import MinuteService
-from app.services.moneyflow_service import get_north_flow, get_stock_moneyflow
+from app.services.moneyflow_service import get_north_flow, get_north_summary, get_stock_moneyflow
 from app.services.news_service import NewsService
 from app.services.factor_service import FactorService
 from app.services.earnings_calendar_service import get_calendar as earnings_calendar
@@ -83,6 +83,17 @@ def north_flow():
     """北向资金（沪深港通）逐日净买入"""
     days = parse_int(request.args.get("days", 60), "days", 10, 250, 60)
     result = get_north_flow(days)
+    if not result:
+        return fail("暂无北向资金数据")
+    return ok(result)
+
+
+@market_bp.route("/north_summary")
+@login_required
+def north_summary():
+    """北向资金汇总（当日/近5日/累计，单位亿元）"""
+    days = parse_int(request.args.get("days", 60), "days", 10, 250, 60)
+    result = get_north_summary(days)
     if not result:
         return fail("暂无北向资金数据")
     return ok(result)

@@ -120,6 +120,11 @@ class IndicatorService:
                 kline = MarketService.get_index_kline(code, days)
             if not kline:
                 return {}
-            return {"kline": kline, "indicators": compute_indicators(kline)}
+            from app.services.signal_service import compute_signals
+            return {
+                "kline": kline,
+                "indicators": compute_indicators(kline),
+                "signals": compute_signals(kline),
+            }
 
         return cached(cache_key, _TTL, _calc)

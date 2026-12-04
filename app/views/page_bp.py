@@ -74,6 +74,13 @@ def hk():
     return render_template("hk.html")
 
 
+@page_bp.route("/north")
+@login_required
+def north():
+    """北向资金页：沪深港通净买入走势 + 汇总指标"""
+    return render_template("north.html")
+
+
 @page_bp.route("/stock_kline/<stock_code>")
 @login_required
 def stock_kline(stock_code):
