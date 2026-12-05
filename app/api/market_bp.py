@@ -23,11 +23,19 @@ from app.services.cb_service import (get_cb_detail, get_cb_kline, get_cb_list,
                                      get_cb_quote, normalize_cb, search_cb)
 from app.services.regime_service import detect as detect_regime
 from app.services.screener_service import ScreenerService
+from app.services.dashboard_service import get_dashboard
 from app.services.valuation_service import get_history as valuation_history
 from app.services.stock_detail_service import StockDetailService
 from app.services.stock_info_service import StockInfoService
 
 market_bp = Blueprint("market", __name__, url_prefix="/api/market")
+
+
+@market_bp.route("/dashboard")
+@login_required
+def dashboard():
+    """首页仪表盘聚合：市场宽度 + 指数概览 + 市场状态 + 涨停情绪"""
+    return ok(get_dashboard())
 
 
 @market_bp.route("/indexes")

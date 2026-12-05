@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}价格提醒 - QuantDesk{% endblock %}
+{% block content %}
+<div class="container">
+    <div class="page-title">价格提醒 <span class="tip">对自选股设置「涨到/跌到」目标价，达标时自动触发提醒</span></div>
+
+    <!-- 设置提醒 -->
+    <div class="card" style="margin-bottom:14px">
+        <h3>新建提醒</h3>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+            <input type="text" id="alertCode" placeholder="股票代码，如 000001.SZ / 00700.HK" style="flex:2;min-width:200px">
+            <select id="alertCond" style="flex:1;min-width:120px">
+                <option value="gte">涨到 ≥</option>
+                <option value="lte">跌到 ≤</option>
+            </select>
+            <input type="number" id="alertPrice" step="0.01" min="0.01" placeholder="目标价格" style="flex:1;min-width:120px">
+            <button class="btn" onclick="addAlert()">添加提醒</button>
+        </div>
+        <div class="tip" id="alertMsg"></div>
+    </div>
+
+    <!-- 提醒列表 -->
+    <div class="card">
+        <h3>我的提醒 <button type="button" class="btn btn-sm btn-gray" style="float:right" onclick="loadAlerts()">🔄 刷新</button></h3>
+        <table class="styled-table" style="width:100%">
+            <thead><tr>
+                <th>股票</th><th>条件</th><th>目标价</th><th>状态</th><th>创建时间</th><th>触发时间</th><th>操作</th>
+            </tr></thead>
+            <tbody id="alertList">
+                <tr><td colspan="7" class="loading">加载中...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- 触发通知弹层 -->
+    <div id="alertToast" style="display:none;position:fixed;top:20px;right:20px;z-index:999;max-width:360px"></div>
+</div>
+
+<script>
+const STATUS_TEXT = {active: '监控中', triggered: '已触发', cancelled: '已取消'};
+const STATUS_COLOR = {active: '#1e88e5', triggered: '#e53935', cancelled: '#90a4ae'};
+
+function loadAlerts() {
+    $.getJSON('/api/alert/list').done(function(res) {
+        const box = $('#alertList');
+        if (res.code !== 0) { box.html(`<tr><td colspan="7" class="empty-tip">${res.msg || '加载失败'}</td></tr>`); return; }
+        if (!res.data || res.data.length === 0) {
+            box.html('<tr><td colspan="7" class="empty-tip">暂无提醒，用上方表单添加</td></tr>');
+            return;
+        }
+        let html = '';
+        res.data.forEach(a => {
+            const st = STATUS_TEXT[a.status] || a.status;
+            const color = STATUS_COLOR[a.status] || '#78909c';
+            html += `<tr data-id="${a.id}">
+                <td><a href="/stock_kline/${a.stock_code}" style="color:#1e88e5;text-decoration:none">${a.stock_name || a.stock_code}<br><span style="color:#78909c">${a.stock_code}</span></a></td>
+                <td>${a.cond === 'gte' ? '涨到 ≥' : '跌到 ≤'}</td>
+                <td><b>${Number(a.target_price).toFixed(3)}</b></td>
+                <td><span style="color:${color};font-weight:600">${st}</span></td>
+                <td style="color:#78909c">${a.created_at || '--'}</td>
+                <td style="color:#78909c">${a.triggered_at || '--'}</td>
+                <td>${a.status === 'active'
+                    ? `<button class="btn btn-sm btn-gray" onclick="cancelAlert(${a.id})">取消</button>`
+                    : '--'}</td>
+            </tr>`;
+        });
+        box.html(html);
+    }).fail(function() {
+        $('#alertList').html('<tr><td colspan="7" class="empty-tip">加载失败，请刷新重试</td></tr>');
+    });
+}
+
+function addAlert() {
+    const code = $('#alertCode').val().trim();
+    const cond = $('#alertCond').val();
+    const price = $('#alertPrice').val();
+    const msg = $('#alertMsg');
+    if (!code) { msg.text('请输入股票代码').css('color', '#e53935'); return; }
+    if (!price) { msg.text('请输入目标价格').css('color', '#e53935'); return; }
+    msg.text('设置中...').css('color', '#90a4ae');
+    $.ajax({url: '/api/alert/add', type: 'POST', contentType: 'application/json',
+        data: JSON.stringify({stock_code: code, condition: cond, target_price: parseFloat(price)})
+    }).done(function(res) {
+        msg.text(res.msg).css('color', res.code === 0 ? '#2e7d32' : '#e53935');
+        if (res.code === 0) {
+            $('#alertCode').val(''); $('#alertPrice').val('');
+            loadAlerts();
+        }
+    }).fail(function() { msg.text('设置失败，请重试').css('color', '#e53935'); });
+}
+
+function cancelAlert(id) {
+    $.ajax({url: '/api/alert/cancel', type: 'POST', contentType: 'application/json',
+        data: JSON.stringify({id: id})
+    }).done(function(res) {
+        loadAlerts();
+    });
+}
+
+/* 惰性检查：页面加载时调用一次，若有新触发提醒则弹出通知 */
+function checkAlerts() {
+    $.getJSON('/api/alert/check').done(function(res) {
+        if (res.code !== 0 || !res.data || res.data.length === 0) return;
+        const toast = $('#alertToast');
+        let html = '';
+        res.data.forEach(a => {
+            const dir = a.cond === 'gte' ? '涨到' : '跌到';
+            html += `<div class="card" style="margin-bottom:10px;border-left:4px solid #e53935;padding:12px">
+                <b>🔔 提醒触发</b><br>${a.stock_name || a.stock_code} 已${dir} ${a.target_price}，现价 ${a.current_price}</div>`;
+        });
+        toast.html(html).fadeIn();
+        setTimeout(function() { toast.fadeOut(); }, 8000);
+        loadAlerts();
+    });
+}
+
+$(function() { loadAlerts(); checkAlerts(); });
+</script>
+{% endblock %}

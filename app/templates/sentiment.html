@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block title %}市场情绪 - QuantDesk{% endblock %}
+{% block content %}
+<div class="container">
+    <div class="page-title">市场情绪 <span class="tip" id="sentMeta"></span>
+        <button type="button" class="btn btn-sm" style="float:right" onclick="loadSentiment()">🔄 刷新</button>
+    </div>
+
+    <!-- 情绪温度计 + 关键指标 -->
+    <div class="card" style="margin-bottom:14px">
+        <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
+            <!-- 情绪温度计：0~100，涨停占涨跌停比 -->
+            <div style="flex:0 0 auto;text-align:center">
+                <div id="gaugeChart" style="width:200px;height:150px"></div>
+                <div class="tip" style="margin:0">情绪温度</div>
+            </div>
+            <!-- 指标卡 -->
+            <div id="sentCards" style="flex:1;display:flex;gap:12px;flex-wrap:wrap;min-width:320px">
+                <div class="empty-tip" style="flex:1">加载中...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 连板梯队 -->
+    <div class="card" style="margin-bottom:14px">
+        <h3>连板梯队 <span class="tip" style="display:inline">涨停股按连板数分组，看市场高度</span></h3>
+        <div id="ladderBody" style="display:flex;flex-wrap:wrap;gap:14px"><div class="empty-tip" style="flex:1">加载中...</div></div>
+    </div>
+
+    <!-- 涨停池 / 炸板池 / 跌停池 三栏 -->
+    <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">
+        <div class="card" style="flex:1;min-width:300px">
+            <h3 style="color:#e53935">涨停池 <span class="tip" id="ztCount" style="display:inline"></span></h3>
+            <div class="pool-scroll" id="ztBody"><div class="loading">加载中...</div></div>
+        </div>
+        <div class="card" style="flex:1;min-width:300px">
+            <h3 style="color:#f9a825">炸板池 <span class="tip" id="zbCount" style="display:inline"></span></h3>
+            <div class="pool-scroll" id="zbBody"><div class="loading">加载中...</div></div>
+        </div>
+        <div class="card" style="flex:1;min-width:300px">
+            <h3 style="color:#2e7d32">跌停池 <span class="tip" id="dtCount" style="display:inline"></span></h3>
+            <div class="pool-scroll" id="dtBody"><div class="loading">加载中...</div></div>
+        </div>
+    </div>
+</div>
+
+<style>
+.pool-scroll { max-height: 520px; overflow-y: auto; border: 1px solid #eceff1; border-radius: 4px; }
+.pool-scroll table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pool-scroll thead th { position: sticky; top: 0; z-index: 1; background: #f7f9fb; padding: 8px 9px;
+    color: #78909c; font-weight: normal; white-space: nowrap; border-bottom: 2px solid #eceff1; }
+.pool-scroll tbody td { padding: 7px 9px; border-bottom: 1px solid #f5f5f5; white-space: nowrap; }
+.mini-stat { flex:1; min-width:110px; background:#f8fafc; border-radius:8px; padding:12px 14px; text-align:center; border:1px solid #eceff1; }
+.mini-label { font-size:13px; color:#90a4ae; margin-bottom:6px; }
+.mini-value { font-size:20px; font-weight:bold; color:#37474f; }
+.ladder-group { background:#f8fafc; border:1px solid #eceff1; border-radius:8px; padding:12px; min-width:180px; flex:1; }
+.ladder-group h4 { font-size:15px; margin:0 0 8px; color:#37474f; }
+.ladder-chip { display:inline-block; background:#fff; border:1px solid #e0e6ea; border-radius:14px;
+    padding:3px 10px; margin:3px; font-size:13px; cursor:pointer; }
+.ladder-chip:hover { background:#f0f7ff; border-color:#90caf9; }
+</style>
+
+<script>
+let sentData = null;
+let gaugeChart = null;
+
+function pctCell(p) {
+    return p == null ? '--' : `<span class="${p >= 0 ? 'rise' : 'fall'}">${p >= 0 ? '+' : ''}${p.toFixed(2)}%</span>`;
+}
+
+function poolTable(rows, cols) {
+    if (!rows || !rows.length) return '<div class="tip" style="padding:18px;text-align:center">今日暂无数据</div>';
+    return `<table><thead><tr>${cols.map(c => `<th style="text-align:${c.align || 'left'}">${c.label}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map(r => `<tr onclick="window.open('/stock_kline/${r.code}')" style="cursor:pointer"
+            onmouseover="this.style.background='#f5f9ff'" onmouseout="this.style.background=''">
+            <td><b>${r.name}</b> <span style="color:#78909c;font-size:12px">${r.code}</span></td>
+            <td style="text-align:right">${pctCell(r.pct)}</td>
+            ${cols.slice(2).map(c => `<td style="text-align:right;color:#78909c">${c.render ? c.render(r) : (r[c.key] ?? '--')}</td>`).join('')}
+        </tr>`).join('')}</tbody></table>`;
+}
+
+function loadSentiment() {
+    $('#sentCards').html('<div class="empty-tip" style="flex:1">加载中...</div>');
+    $.getJSON('/api/market/zt_pool').done(function(res) {
+        if (res.code !== 0) {
+            $('#sentCards').html(`<span style="color:#e53935">${res.msg}</span>`);
+            return;
+        }
+        sentData = res.data;
+        const s = sentData.summary || {};
+        $('#sentMeta').text(`${sentData.date || '--'} · ${sentData.source || ''}`);
+
+        const zt = sentData.zt || [], zb = sentData.zb || [], dt = sentData.dt || [];
+        const total = zt.length + dt.length;
+        const temp = total ? Math.round(zt.length / total * 100) : 50;  // 情绪温度
+
+        // 情绪温度计（仪表盘）
+        gaugeChart = gaugeChart || echarts.init($('#gaugeChart')[0]);
+        gaugeChart.setOption({
+            series: [{
+                type: 'gauge', min: 0, max: 100, startAngle: 210, endAngle: -30,
+                radius: '90%', center: ['50%', '60%'],
+                axisLine: {lineStyle: {width: 12, color: [[0.3, '#2e7d32'], [0.6, '#f9a825'], [1, '#e53935']]}},
+                pointer: {width: 4, length: '60%'},
+                axisTick: {distance: -12, length: 4, lineStyle: {color: '#fff'}},
+                splitLine: {distance: -12, length: 12, lineStyle: {color: '#fff'}},
+                axisLabel: {distance: 16, color: '#90a4ae', fontSize: 9},
+                detail: {valueAnimation: true, formatter: '{value}', fontSize: 22, offsetCenter: [0, '45%']},
+                data: [{value: temp, name: ''}]
+            }]
+        }, true);
+
+        // 指标卡
+        const topInd = (s.top_industries || []).map(t => `${t[0]}(${t[1]})`).join('、') || '--';
+        $('#sentCards').html(`
+            <div class="mini-stat"><div class="mini-label">涨停</div><div class="mini-value rise">${zt.length}</div></div>
+            <div class="mini-stat"><div class="mini-label">炸板</div><div class="mini-value" style="color:#f9a825">${zb.length}</div></div>
+            <div class="mini-stat"><div class="mini-label">跌停</div><div class="mini-value fall">${dt.length}</div></div>
+            <div class="mini-stat"><div class="mini-label">炸板率</div><div class="mini-value">${zt.length + zb.length ? Math.round(zb.length / (zt.length + zb.length) * 100) + '%' : '--'}</div></div>
+            <div class="mini-stat"><div class="mini-label">最高连板</div><div class="mini-value" style="color:#8e24aa">${s.max_liuban || 0} 板</div></div>
+            <div class="mini-stat" style="flex:2;min-width:220px"><div class="mini-label">涨停热点行业</div><div class="mini-value" style="font-size:14px">${topInd}</div></div>
+        `);
+
+        // 连板梯队
+        const ladder = {};
+        zt.forEach(r => { const lb = r.liuban || 1; (ladder[lb] = ladder[lb] || []).push(r); });
+        const lbs = Object.keys(ladder).map(Number).sort((a, b) => b - a);
+        if (!lbs.length) {
+            $('#ladderBody').html('<div class="empty-tip" style="flex:1">今日暂无涨停股</div>');
+        } else {
+            $('#ladderBody').html(lbs.map(lb => `
+                <div class="ladder-group">
+                    <h4>${lb} 板 <span style="color:#78909c;font-size:12px">${ladder[lb].length} 只</span></h4>
+                    ${ladder[lb].map(r => `<span class="ladder-chip" onclick="event.stopPropagation();window.open('/stock_kline/${r.code}')" title="${r.industry}">${r.name}</span>`).join('')}
+                </div>`).join(''));
+        }
+
+        // 三池
+        $('#ztCount').text(`${zt.length} 只`);
+        $('#zbCount').text(`${zb.length} 只`);
+        $('#dtCount').text(`${dt.length} 只`);
+        const ztCols = [
+            {label: '股票', align: 'left'},
+            {label: '涨跌幅', align: 'right'},
+            {label: '连板', align: 'right', render: r => r.liuban + ' 板'},
+            {label: '封单额', align: 'right', render: r => r.seal_yi != null ? r.seal_yi.toFixed(2) + '亿' : '--'},
+            {label: '首次封板', align: 'right', render: r => r.first_seal || '--'},
+        ];
+        const zbCols = [
+            {label: '股票', align: 'left'},
+            {label: '涨跌幅', align: 'right'},
+            {label: '炸板次数', align: 'right', render: r => r.zb_times + ' 次'},
+            {label: '首次封板', align: 'right', render: r => r.first_seal || '--'},
+        ];
+        const dtCols = [
+            {label: '股票', align: 'left'},
+            {label: '涨跌幅', align: 'right'},
+            {label: '连续跌停', align: 'right', render: r => r.liandie + ' 天'},
+            {label: '行业', align: 'right', render: r => r.industry || '--'},
+        ];
+        $('#ztBody').html(poolTable(zt, ztCols));
+        $('#zbBody').html(poolTable(zb, zbCols));
+        $('#dtBody').html(poolTable(dt, dtCols));
+    }).fail(function() {
+        $('#sentCards').html('<span style="color:#e53935">加载失败，请刷新重试</span>');
+    });
+}
+
+$(function() { loadSentiment(); });
+</script>
+{% endblock %}

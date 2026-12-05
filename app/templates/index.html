@@ -18,6 +18,28 @@
         </div>
     </div>
 
+    <!-- 市场概览仪表盘 -->
+    <div class="card" style="margin-bottom:18px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <h3 style="margin:0">市场概览</h3>
+            <span class="tip" id="marketDate" style="margin:0"></span>
+        </div>
+        <!-- 市场宽度指标卡 -->
+        <div id="breadthCards" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px">
+            <div class="mini-stat"><div class="mini-label">上涨家数</div><div class="mini-value rise" id="upCount">--</div></div>
+            <div class="mini-stat"><div class="mini-label">下跌家数</div><div class="mini-value fall" id="downCount">--</div></div>
+            <div class="mini-stat"><div class="mini-label">平盘家数</div><div class="mini-value" id="flatCount">--</div></div>
+            <div class="mini-stat"><div class="mini-label">涨停 / 跌停</div><div class="mini-value" id="limitCount">--</div></div>
+            <div class="mini-stat"><div class="mini-label">两市成交额</div><div class="mini-value" id="totalAmount">--</div></div>
+            <div class="mini-stat"><div class="mini-label">市场状态</div><div class="mini-value" id="regimeLabel">--</div></div>
+        </div>
+        <div class="tip" id="regimeDesc" style="margin-bottom:16px"></div>
+        <!-- 核心指数走势 -->
+        <div id="indexChart" style="height:240px;margin-bottom:16px"></div>
+        <!-- 情绪温度计 -->
+        <div id="sentimentBar" style="display:flex;gap:12px;flex-wrap:wrap"></div>
+    </div>
+
     <!-- 北向资金 -->
     <div class="card" style="margin-bottom:18px">
         <h3>北向资金（沪深港通） <span class="tip" style="display:inline">近 60 日净买入，红流入绿流出</span></h3>
@@ -49,6 +71,15 @@
         </table>
     </div>
 </div>
+
+<style>
+.mini-stat { flex:1; min-width:130px; background:#f8fafc; border-radius:8px; padding:12px 14px; text-align:center; border:1px solid #eceff1; }
+.mini-label { font-size:13px; color:#90a4ae; margin-bottom:6px; }
+.mini-value { font-size:20px; font-weight:bold; color:#37474f; }
+.senti-chip { flex:1; min-width:120px; background:#f8fafc; border-radius:8px; padding:10px 14px; text-align:center; border:1px solid #eceff1; }
+.senti-chip .senti-label { font-size:13px; color:#90a4ae; }
+.senti-chip .senti-value { font-size:18px; font-weight:bold; margin-top:2px; }
+</style>
 
 <script>
 function loadAsset() {
@@ -189,6 +220,76 @@ function prependFavRow(code, name) {
     box.prepend(row);
 }
 
-$(function() { loadAsset(); loadFavorites(); loadNorthFlow(); });
+let indexChart = null;
+function loadDashboard() {
+    $.getJSON('/api/market/dashboard').done(function(res) {
+        if (res.code !== 0) return;
+        const d = res.data;
+
+        // ① 市场宽度
+        const b = d.breadth;
+        if (b) {
+            $('#marketDate').text(b.trade_date ? '交易日 ' + b.trade_date : '');
+            $('#upCount').text(b.up);
+            $('#downCount').text(b.down);
+            $('#flatCount').text(b.flat);
+            $('#limitCount').html(`<span class="rise">${b.limit_up}</span> / <span class="fall">${b.limit_down}</span>`);
+            $('#totalAmount').text(b.total_amount_yi ? b.total_amount_yi.toLocaleString() + ' 亿' : '--');
+        } else {
+            $('#breadthCards').html('<div class="empty-tip" style="flex:1">市场宽度数据暂不可用</div>');
+        }
+
+        // ② 市场状态
+        const rg = d.regime;
+        if (rg && rg.regime) {
+            const colorMap = {'趋势上行': '#e53935', '趋势下行': '#2e7d32', '震荡市': '#f9a825'};
+            const el = $('#regimeLabel');
+            el.text(rg.regime + (rg.volatility_level ? ' · ' + rg.volatility_level : ''));
+            el.css('color', colorMap[rg.regime] || '#37474f');
+            $('#regimeDesc').text(rg.recommend_desc || '');
+        }
+
+        // ③ 核心指数走势（近值折线，用当日涨跌幅绘制对比条形）
+        if (d.indexes && d.indexes.length) {
+            const names = d.indexes.map(i => i.index_name.replace('指数', '').replace('上证', '上证'));
+            const pcts = d.indexes.map(i => i.pct_change);
+            indexChart = indexChart || echarts.init($('#indexChart')[0]);
+            indexChart.setOption({
+                tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'},
+                    formatter: function(p) {
+                        const i = p[0].dataIndex;
+                        const it = d.indexes[i];
+                        return `${it.index_name}<br/>收盘 ${it.close}<br/>涨跌幅 ${it.pct_change >= 0 ? '+' : ''}${it.pct_change}%`;
+                    }},
+                grid: {left: 50, right: 30, top: 20, bottom: 30},
+                xAxis: {type: 'category', data: names, axisLabel: {fontSize: 12}},
+                yAxis: {type: 'value', axisLabel: {formatter: v => v + '%'}},
+                series: [{type: 'bar', data: pcts.map(v => ({value: v,
+                    itemStyle: {color: v >= 0 ? '#e53935' : '#2e7d32'}})),
+                    barMaxWidth: 40,
+                    label: {show: true, position: 'top', fontSize: 11,
+                        formatter: p => (p.value >= 0 ? '+' : '') + p.value + '%'}}]
+            }, true);
+        }
+
+        // ④ 情绪温度计
+        const s = d.sentiment;
+        if (s && s.summary) {
+            const sm = s.summary;
+            const topInd = (sm.top_industries || []).map(t => t[0]).join('、') || '--';
+            $('#sentimentBar').html(`
+                <div class="senti-chip"><div class="senti-label">涨停家数</div><div class="senti-value rise">${sm.zt_count}</div></div>
+                <div class="senti-chip"><div class="senti-label">炸板家数</div><div class="senti-value" style="color:#f9a825">${sm.zb_count}</div></div>
+                <div class="senti-chip"><div class="senti-label">跌停家数</div><div class="senti-value fall">${sm.dt_count}</div></div>
+                <div class="senti-chip"><div class="senti-label">最高连板</div><div class="senti-value" style="color:#8e24aa">${sm.max_liuban} 板</div></div>
+                <div class="senti-chip" style="flex:2;min-width:200px"><div class="senti-label">涨停热点行业</div><div class="senti-value" style="font-size:14px;color:#37474f">${topInd}</div></div>
+            `);
+        }
+    }).fail(function() {
+        $('#breadthCards').html('<div class="empty-tip" style="flex:1">市场概览加载失败</div>');
+    });
+}
+
+$(function() { loadAsset(); loadDashboard(); loadFavorites(); loadNorthFlow(); });
 </script>
 {% endblock %}

@@ -39,6 +39,13 @@ def hot():
     return render_template("hot.html")
 
 
+@page_bp.route("/sentiment")
+@login_required
+def sentiment():
+    """市场情绪页：情绪温度计 + 涨停/炸板/跌停池 + 连板梯队 + 热点行业"""
+    return render_template("sentiment.html")
+
+
 @page_bp.route("/screener")
 @login_required
 def screener():
@@ -151,6 +158,13 @@ def equity():
 @login_required
 def favorites():
     return render_template("favorites.html")
+
+
+@page_bp.route("/alerts")
+@login_required
+def alerts():
+    """价格提醒页：设置「涨到/跌到」目标价提醒，达标自动触发"""
+    return render_template("alerts.html")
 
 
 @page_bp.route("/admin/users")
