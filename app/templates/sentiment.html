@@ -46,7 +46,7 @@
 
 <style>
 .pool-scroll { max-height: 520px; overflow-y: auto; border: 1px solid #eceff1; border-radius: 4px; }
-.pool-scroll table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pool-scroll table { width: 100%; border-collapse: collapse; font-size: 16px; }
 .pool-scroll thead th { position: sticky; top: 0; z-index: 1; background: #f7f9fb; padding: 8px 9px;
     color: #78909c; font-weight: normal; white-space: nowrap; border-bottom: 2px solid #eceff1; }
 .pool-scroll tbody td { padding: 7px 9px; border-bottom: 1px solid #f5f5f5; white-space: nowrap; }
@@ -73,7 +73,7 @@ function poolTable(rows, cols) {
     return `<table><thead><tr>${cols.map(c => `<th style="text-align:${c.align || 'left'}">${c.label}</th>`).join('')}</tr></thead>
         <tbody>${rows.map(r => `<tr onclick="window.open('/stock_kline/${r.code}')" style="cursor:pointer"
             onmouseover="this.style.background='#f5f9ff'" onmouseout="this.style.background=''">
-            <td><b>${r.name}</b> <span style="color:#78909c;font-size:12px">${r.code}</span></td>
+            <td><b>${r.name}</b> <span style="color:#78909c;font-size:16px">${r.code}</span></td>
             <td style="text-align:right">${pctCell(r.pct)}</td>
             ${cols.slice(2).map(c => `<td style="text-align:right;color:#78909c">${c.render ? c.render(r) : (r[c.key] ?? '--')}</td>`).join('')}
         </tr>`).join('')}</tbody></table>`;

@@ -34,7 +34,7 @@
     border: 1px solid #eceff1;
     border-radius: 4px;
 }
-.limit-scroll table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.limit-scroll table { width: 100%; border-collapse: collapse; font-size: 16px; }
 .limit-scroll thead th {
     position: sticky; top: 0; z-index: 1;
     background: #f7f9fb; padding: 8px 9px;
@@ -108,7 +108,7 @@ function limitRows(rows, kind) {
         <thead><tr>${theadHtml(kind)}</tr></thead>
         <tbody>${rows.map(r => `<tr onclick="window.open('/stock_kline/${r.code}')" style="cursor:pointer"
             onmouseover="this.style.background='#f5f9ff'" onmouseout="this.style.background=''">
-            <td><b>${r.name}</b> <span style="color:#78909c;font-size:12px">${r.code}</span></td>
+            <td><b>${r.name}</b> <span style="color:#78909c;font-size:16px">${r.code}</span></td>
             <td style="text-align:right">${r.price != null ? r.price.toFixed(2) : '--'}</td>
             <td style="text-align:right">${pctCell(r.pct)}</td>
             <td style="text-align:right;color:${r.chg >= 0 ? '#e53935' : '#2e7d32'}">${r.chg != null ? (r.chg >= 0 ? '+' : '') + r.chg.toFixed(2) : '--'}</td>

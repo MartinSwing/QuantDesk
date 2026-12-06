@@ -81,7 +81,7 @@ function renderHkTable() {
             onclick="sortHk('${c.key}')">${c.label}<span class="sort-arrow">${arrow}</span></th>`;
     }).join('');
 
-    $('#hkTable').html(`<table class="hold-table" style="width:100%;border-collapse:collapse;font-size:14px">
+    $('#hkTable').html(`<table class="hold-table" style="width:100%;border-collapse:collapse;font-size:16px">
         <thead><tr>
             <th>代码</th><th>名称</th>${head}
         </tr></thead>
@@ -148,7 +148,7 @@ function toggleIndexCons(code) {
         _hkData = d.constituents || [];
         _hkSort = { key: 'pct', dir: 'desc' };   // 切换成分股默认按涨跌幅降序
         const tip = d.full ? `共 ${d.total} 只成分股` : `共 ${d.total} 只（官网公开 Top ${d.total}，完整列表需恒生官方数据）`;
-        $('#hkListTitle').html(`${d.name} · 成分股 <span class="tip" style="font-weight:normal;font-size:13px">${tip}</span>`);
+        $('#hkListTitle').html(`${d.name} · 成分股 <span class="tip" style="font-weight:normal;font-size:16px">${tip}</span>`);
         renderHkTable();
     }).fail(function() { $('#hkTable').html('<div class="tip">成分股加载失败，请重试</div>'); });
 }
