@@ -32,6 +32,10 @@
     <div class="card" style="margin-top:18px">
         <h3>📰 24/7 全球财经快讯
             <span class="tip" style="display:inline" id="newsSource"></span>
+            <span id="newsLangSwitch" style="display:inline-block;margin-left:8px;vertical-align:middle">
+                <button type="button" class="lang-btn active" data-lang="zh" onclick="switchNewsLang('zh')">中文</button>
+                <button type="button" class="lang-btn" data-lang="en" onclick="switchNewsLang('en')">English</button>
+            </span>
             <button type="button" class="zoom-btn" onclick="loadNews()" title="立即刷新快讯">⟳</button>
             <label style="float:right;font-weight:normal;font-size:14px;color:#78909c;cursor:pointer">
                 <input type="checkbox" id="newsAutoRefresh" checked> 每60秒自动刷新
@@ -151,11 +155,25 @@ function zoomOut() {
 
 /* ---------- 24/7 快讯 ---------- */
 let newsTimer = null;
+let newsLang = 'zh';   // 当前语言：zh / en
+
+function switchNewsLang(lang) {
+    newsLang = lang;
+    $('#newsLangSwitch .lang-btn').removeClass('active');
+    $('#newsLangSwitch .lang-btn[data-lang="' + lang + '"]').addClass('active');
+    loadNews();
+}
 
 function loadNews() {
-    $.getJSON('/api/market/news?limit=60').done(function(res) {
-        if (res.code !== 0 || res.data.items.length === 0) {
-            $('#newsList').html('<div class="loading">快讯暂不可用，请稍后重试</div>');
+    const lang = newsLang;
+    $('#newsList').html('<div class="loading">快讯加载中...</div>');
+    $.getJSON('/api/market/news?limit=60&lang=' + lang).done(function(res) {
+        if (res.code !== 0 || !res.data || !res.data.items || res.data.items.length === 0) {
+            const hint = lang === 'en'
+                ? '英文快讯暂不可用，请稍后重试或切回中文'
+                : '快讯暂不可用，请稍后重试';
+            $('#newsSource').text('');
+            $('#newsList').html('<div class="loading">' + hint + '</div>');
             return;
         }
         $('#newsSource').text(` 来源：${res.data.source} · 共${res.data.items.length}条`);
@@ -174,7 +192,9 @@ function loadNews() {
                    </div>`;
         }).join(''));
     }).fail(function() {
-        $('#newsList').html('<div class="loading">快讯加载失败，请点击 ⟳ 重试</div>');
+        const hint = lang === 'en' ? '英文快讯加载失败，请点击 ⟳ 重试或切回中文' : '快讯加载失败，请点击 ⟳ 重试';
+        $('#newsSource').text('');
+        $('#newsList').html('<div class="loading">' + hint + '</div>');
     });
 }
 

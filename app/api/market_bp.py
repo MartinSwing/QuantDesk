@@ -430,9 +430,12 @@ def limit_rank():
 @market_bp.route("/news")
 @login_required
 def news():
-    """24/7 全球财经快讯（akshare）"""
+    """24/7 全球财经快讯（中英双语）：?lang=zh|en，默认中文"""
     limit = min(int(request.args.get("limit", 60)), 200)
-    data = NewsService.get_latest_news(limit)
+    lang = (request.args.get("lang") or "zh").strip().lower()
+    if lang not in ("zh", "en"):
+        lang = "zh"
+    data = NewsService.get_latest_news(limit, lang)
     return jsonify({"code": 0, "msg": "成功", "data": data})
 
 
